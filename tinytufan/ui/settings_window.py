@@ -58,6 +58,7 @@ class SettingsWindow(QDialog):
         self.setFont(font)
 
         tabs = QTabWidget(self)
+        self._tabs = tabs
         tabs.addTab(self._build_general_tab(), "General & Voice")
         tabs.addTab(self._build_timers_tab(), "Timers & Alerts")
         tabs.addTab(self._build_reminders_tab(), "Reminders")
@@ -79,6 +80,9 @@ class SettingsWindow(QDialog):
 
         self._load_values(settings)
         self._refresh_reminders()
+
+    def open_reminders_tab(self) -> None:
+        self._tabs.setCurrentIndex(2)
 
     def _build_general_tab(self) -> QWidget:
         tab = QWidget(self)

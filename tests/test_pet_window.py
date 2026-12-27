@@ -119,3 +119,23 @@ def test_pet_window_starts_upset_when_persisted(qtbot) -> None:
     window.accept_apology()
     assert window.mood_engine.is_upset is False
     assert window.mood_engine.can_play_games is True
+
+
+def test_context_menu_contains_all_phase5_items(qtbot) -> None:
+    window = PetWindow()
+    qtbot.addWidget(window)
+    window.mood_engine.trigger_upset()
+    window.physics.mood = Mood.UPSET
+
+    menu = window.build_context_menu()
+    labels = [a.text() for a in menu.actions() if not a.isSeparator()]
+    for required in ("Say sorry", "Games", "Reminders", "Start Focus Timer", "Settings", "Language", "Mute", "Hide", "Quit TinyTufan"):
+        assert required in labels
+
+    lang_action = next(a for a in menu.actions() if a.text() == "Language")
+    lang_labels = [a.text() for a in lang_action.menu().actions()]
+    assert lang_labels == ["English + Bangla", "English only", "Bangla only"]
+
+    with qtbot.waitSignal(window.mute_toggled, timeout=1000) as blocker:
+        next(a for a in menu.actions() if a.text() == "Mute").trigger()
+    assert blocker.args == [True]

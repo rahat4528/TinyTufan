@@ -39,8 +39,12 @@ class PetWindow(QWidget):
     tumble_upset_triggered = Signal()
     apologized = Signal()
     apology_dialog_requested = Signal()
+    reminders_requested = Signal()
     settings_requested = Signal()
     focus_toggle_requested = Signal()
+    language_selected = Signal(str)
+    mute_toggled = Signal(bool)
+    hide_requested = Signal()
     game_requested = Signal(str)
     mood_selected = Signal(object)
     pet_clicked = Signal()
@@ -87,6 +91,8 @@ class PetWindow(QWidget):
         self._drag_moved = False
         self._drag_offset = QPoint(0, 0)
         self._focus_active = False
+        self._language = "both"
+        self._muted = False
 
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -111,6 +117,12 @@ class PetWindow(QWidget):
     def set_focus_active(self, active: bool) -> None:
         self._focus_active = active
         self._mood_engine.set_focus_active(active)
+
+    def set_language(self, language: str) -> None:
+        self._language = language
+
+    def set_muted(self, muted: bool) -> None:
+        self._muted = bool(muted)
 
     def _connect_screen_signals(self) -> None:
         app = QGuiApplication.instance()
@@ -278,16 +290,42 @@ class PetWindow(QWidget):
             act.triggered.connect(lambda _=False, m=mood: self.mood_selected.emit(m))
             moods_menu.addAction(act)
 
+        reminders_action = QAction("Reminders", menu)
+        reminders_action.triggered.connect(self.reminders_requested.emit)
+        menu.addAction(reminders_action)
+
         focus_label = "Stop Focus Timer" if self._focus_active else "Start Focus Timer"
         focus_action = QAction(focus_label, menu)
         focus_action.triggered.connect(self.focus_toggle_requested.emit)
         menu.addAction(focus_action)
 
-        settings_action = QAction("Settings && Reminders...", menu)
+        settings_action = QAction("Settings", menu)
         settings_action.triggered.connect(self.settings_requested.emit)
         menu.addAction(settings_action)
 
+        lang_menu = menu.addMenu("Language")
+        for code, label in (
+            ("both", "English + Bangla"),
+            ("en", "English only"),
+            ("bn", "Bangla only"),
+        ):
+            act = QAction(label, lang_menu)
+            act.setCheckable(True)
+            act.setChecked(self._language == code)
+            act.triggered.connect(lambda _=False, c=code: self.language_selected.emit(c))
+            lang_menu.addAction(act)
+
+        mute_action = QAction("Mute", menu)
+        mute_action.setCheckable(True)
+        mute_action.setChecked(self._muted)
+        mute_action.toggled.connect(self.mute_toggled.emit)
+        menu.addAction(mute_action)
+
         menu.addSeparator()
+
+        hide_action = QAction("Hide", menu)
+        hide_action.triggered.connect(self.hide_requested.emit)
+        menu.addAction(hide_action)
 
         drop_action = QAction("Drop to taskbar", menu)
         drop_action.triggered.connect(self._physics.drop_to_taskbar)

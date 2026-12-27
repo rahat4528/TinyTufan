@@ -7,13 +7,14 @@ import sys
 import time
 
 from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QApplication, QDialog
 
 from tinytufan import __app_name__
 from tinytufan.app.autostart import set_start_with_windows
 from tinytufan.app.single_instance import SingleInstanceGuard
 from tinytufan.features.scheduler import FeatureScheduler
-from tinytufan.games.logic import CatchMeGame
+from tinytufan.games.logic import CatchMeGame, dodge_position
 from tinytufan.monitors.system import read_active_process_name, read_battery_status
 from tinytufan.pet.dialogue import (
     BATTERY_FULL_LINES,
@@ -83,6 +84,8 @@ def main(argv: list[str] | None = None) -> int:
     rng = random.Random()
 
     window = PetWindow(mood_engine=mood_engine)
+    window.set_language(settings.language)
+    window.set_muted(settings.voice_muted)
     bubble = SpeechBubble()
     tray = TrayController(parent=app)
 
@@ -108,9 +111,39 @@ def main(argv: list[str] | None = None) -> int:
         y = rng.uniform(scr.top + 20.0, max(scr.top + 20.0, scr.bottom - window.height() - 20.0))
         window.hop_to(x, y)
 
+    def catch_tick() -> None:
+        if not catch_game.active:
+            catch_timer.stop()
+            return
+        result = catch_game.tick(0.1)
+        dlg = open_dialogs.get("catch")
+        if result == "lost":
+            catch_timer.stop()
+            if isinstance(dlg, CatchMeDialog):
+                dlg.refresh_status()
+            say(BilingualLine("Time's up! I escaped this round.", "সময় শেষ! এই রাউন্ডে আমি বেঁচে গেলাম।"))
+            return
+        screens = collect_screen_rects()
+        if screens:
+            cursor = QCursor.pos()
+            new_pos = dodge_position(
+                window.physics.x,
+                window.physics.y,
+                float(window.width()),
+                float(window.height()),
+                float(cursor.x()),
+                float(cursor.y()),
+                screens[0],
+                rng=rng,
+            )
+            if new_pos is not None:
+                window.hop_to(new_pos[0], new_pos[1])
+        if isinstance(dlg, CatchMeDialog):
+            dlg.refresh_status()
+
     catch_timer = QTimer(app)
-    catch_timer.setInterval(1300)
-    catch_timer.timeout.connect(hop_random)
+    catch_timer.setInterval(100)
+    catch_timer.timeout.connect(catch_tick)
 
     def open_game(kind: str) -> None:
         # While upset, Tufan refuses games (but still delivers alerts).
@@ -192,8 +225,10 @@ def main(argv: list[str] | None = None) -> int:
             tray.set_focus_active(False)
             say(BilingualLine("Focus timer stopped.", "ফোকাস টাইমার বন্ধ করা হলো।"))
 
-    def open_settings() -> None:
+    def open_settings(reminders_tab: bool = False) -> None:
         dlg = SettingsWindow(storage, settings, window)
+        if reminders_tab:
+            dlg.open_reminders_tab()
 
         def on_saved(updated: AppSettings) -> None:
             nonlocal settings
@@ -201,6 +236,8 @@ def main(argv: list[str] | None = None) -> int:
             updated.is_upset = mood_engine.is_upset
             settings = updated
             storage.save_settings(settings)
+            window.set_language(updated.language)
+            window.set_muted(updated.voice_muted)
             scheduler.update_settings(updated)
             voice.update_settings(_to_voice_settings(updated))
             if updated.start_with_windows != old_autostart:
@@ -209,6 +246,17 @@ def main(argv: list[str] | None = None) -> int:
         dlg.settings_saved.connect(on_saved)
         open_dialogs["settings"] = dlg
         dlg.show()
+
+    def set_language(lang: str) -> None:
+        settings.language = lang
+        storage.save_settings(settings)
+        window.set_language(lang)
+
+    def set_muted(muted: bool) -> None:
+        settings.voice_muted = bool(muted)
+        storage.save_settings(settings)
+        window.set_muted(settings.voice_muted)
+        voice.update_settings(_to_voice_settings(settings))
 
     def open_apology_dialog() -> None:
         dlg = ApologyDialog(window)
@@ -258,8 +306,12 @@ def main(argv: list[str] | None = None) -> int:
     tray.focus_toggle_requested.connect(toggle_focus)
     tray.game_requested.connect(open_game)
 
-    window.settings_requested.connect(open_settings)
+    window.reminders_requested.connect(lambda: open_settings(reminders_tab=True))
+    window.settings_requested.connect(lambda: open_settings(reminders_tab=False))
     window.focus_toggle_requested.connect(toggle_focus)
+    window.language_selected.connect(set_language)
+    window.mute_toggled.connect(set_muted)
+    window.hide_requested.connect(lambda: (bubble.hide(), window.hide()))
     window.game_requested.connect(open_game)
     window.mood_selected.connect(on_mood_selected)
     window.pet_clicked.connect(on_pet_clicked)
