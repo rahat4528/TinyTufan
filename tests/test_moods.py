@@ -44,12 +44,12 @@ def test_every_mood_trigger_and_priority() -> None:
     assert eng.current_mood() == Mood.FOCUSED
     eng.set_focus_active(False)
 
-    # Bored after 4 min idle
-    clk.advance(4 * 60)
+    # Bored after 10 min idle
+    clk.advance(10 * 60)
     assert eng.current_mood() == Mood.BORED
 
-    # Sleepy after 10 min idle
-    clk.advance(6 * 60)
+    # Sleepy after 25 min idle
+    clk.advance(15 * 60)
     assert eng.current_mood() == Mood.SLEEPY
 
     # Interaction resets back to content

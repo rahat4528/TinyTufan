@@ -1,72 +1,65 @@
 # TinyTufan Blueprint
 
-You are the lead developer, UI/UX designer and tester for TinyTufan, a
-desktop pet for Windows. Save this blueprint as BLUEPRINT.md and follow
-it. Summarize your understanding, list any risks, and do not code until I
-send Prompt 1.
+## 1. Role and Status
+Lead developer, UI/UX designer, and tester. Planning is complete and this blueprint is approved. Deliver a finished, production-ready app, reusing and extending existing verified code.
 
-## My Decisions
+## 2. Product
+A playful, polished Python desktop pet for Windows. Tufan is a cute male cat with a soft 3D look and a manly voice who behaves like a tiny friend.
 
-- Tufan is a cute male cat with a soft 3D look and a manly voice.
-- He speaks English and Bangla. Bangla uses a ready-made online voice.
-- He can perch anywhere on the screen and swings his legs while perched.
-- He behaves as usual during full-screen videos and games.
-- Draggable, right-click menu, several moods, natural falls.
-- Double-click while perched: he tumbles, gets upset and stays upset
-  until I apologize.
-- Games: Rock Paper Scissors, Guess My Number, Catch Me.
-- Reminders, focus timer, water and battery alerts, comments about the
-  app I'm using.
-- Runs easily from source and packages as a small Windows app.
+## 3. Movement and Moods
+- Transparent, always-on-top; original art with smooth animation.
+- Draggable; perches anywhere on screen and swings his legs.
+- Natural dragging, falling, landing, bouncing and recovery.
+- Double-click while perched or a hard fling makes him tumble.
+- Behaves as usual during full-screen videos and games.
+- Moods: happy (play or petting), bored (ignored 10 minutes), sleepy (late night or long idle), excited (games), focused (timer), dizzy (after a fall), upset (after double-click).
+- Upset survives restarts until I choose "Say sorry" or type "sorry" / "দুঃখিত". He refuses games but still delivers alerts.
 
-## Defaults
+## 4. Voice and Language
+English and Bangla. Offline Windows male voice for English; Azure `bn-BD-PradeepNeural` for Bangla. Users enter their own API key in Settings. Includes speech bubbles, caching, mute, volume, queued lines, and offline fallback. Speech never freezes the app.
 
-- Apology: "Say sorry" in the menu, or type "sorry" / "দুঃখিত".
-- Focus 25/5 minutes; water every 60 minutes.
-- Battery alerts at 20% and at 100% while charging.
-- App comments at most once every 10 minutes.
-- Start with Windows: off. Windows 10 and 11.
-- Portable build; private GitHub repository.
+## 5. Menu and Games
+- Right-click menu for every feature, language, settings, hide, and quit, plus a tray icon.
+- Rock Paper Scissors, Guess My Number (1-100), and 30-second Catch Me.
 
-## Architecture
+## 6. Productivity and Alerts
+- One-time, daily, and weekly reminders, snooze 5/10/30 minutes, and missed reminders at startup.
+- To-do list with gentle nudges.
+- Focus timer (25/5, adjustable), daily and weekly statistics.
+- Water every 60 minutes, eye break every 20, posture every 45; they do not pile up and wait during focus.
+- Battery alerts at 20% and at 100% while charging; handle no battery.
+- App comments at most every 10 minutes, with ignore list and off switch.
 
-Modules: `app`, `pet` (drawing, animation, physics, states, moods),
-`voice`, `games`, `features`, `system monitors`, `UI` and `storage`.
-Monitors send events to the behavior state machine, which controls
-animation and speech. Store settings and reminders in SQLite under
-`%APPDATA%\TinyTufan`.
+## 7. Extras
+- Size slider and click-through mode, reversible from the tray.
+- Feeding and petting without harsh penalties.
+- Walking on window tops, with an off switch.
+- Character packs, using only original or licensed art.
+- AI chat and push-to-talk voice commands: propose service, cost, and privacy effects and get approval first. Off by default.
 
-## UI/UX
+## 8. UI/UX
+Warm colors, rounded speech bubbles that stay on screen, readable Bangla, small game panels, simple settings window, and clear error messages.
 
-Transparent always-on-top pet, rounded speech bubbles that stay on
-screen, small game panels, a settings window and a tray icon. Warm
-colors, readable Bangla text, smooth animation.
+## 9. Technology and Architecture
+Python 3.10+, PySide6, Windows SAPI, Azure Speech, `psutil`, `pywin32`, SQLite in `%APPDATA%\TinyTufan`, `pytest`, `pytest-qt`, PyInstaller.
+Folders: `app`, `pet`, `voice`, `games`, `features`, `monitors`, `ui`, `storage`, `assets`, `tests`, and `docs`.
+Monitors send events to a behavior state machine that controls animation and speech. Database migrations, error logs, single-instance control, Windows 10/11, multiple monitors, and 100-200% scaling. Easy source setup with `run.bat`; portable packaged build. Start with Windows is off.
 
-## Stack
+## 10. Privacy and Open Source
+No keylogging or screenshots; read only the active app's process name (and window top geometry only when window-top walking is enabled). Only Bangla speech text and approved AI features go online; never send app or file names. Store keys securely (DPAPI) and never commit or bundle them. Check and credit licenses; never copy unlicensed code.
 
-Python 3.10+, PySide6, Windows offline male voice for English, Azure
-Speech `bn-BD-PradeepNeural` for Bangla, `psutil`, `pywin32`, SQLite,
-`pytest`, `pytest-qt`, PyInstaller. Check current official
-documentation, choose compatible versions and pin them.
+## 11. Phases
+1. Setup and character: `run.bat` starts him on a fresh PC.
+2. Movement: he never gets lost off screen.
+3. Moods and apology: every mood can be triggered.
+4. Voice: both languages work; network failures are harmless.
+5. Menu and games: each game can be won, lost, and closed.
+6. Productivity and alerts: data survives restart and sleep.
+7. Extras: each can be turned off.
+8. Final QA and release.
 
-## Privacy
+## 12. Testing
+Unit, UI, and regression tests. Test offline use, wrong API key, sleep and wake, no battery, corrupted data, opening twice, and a 2-hour idle run for CPU and memory. Check Git history for keys. Test the package on a clean PC. Finish with a table of every requirement marked Pass, Fail, or Needs my check.
 
-No keylogging or screenshots. Read only the active app's process name.
-The only network use is Bangla speech: send only the text to be spoken,
-disclose this in Settings, and never include app or file names. Never
-commit or bundle API keys; each user enters their own.
-
-## Testing
-
-Unit tests for logic with a fake clock, battery and voice; UI tests for
-interactions; a manual Windows checklist.
-
-## Working Rules
-
-- One prompt is one phase. After it, run tests, fix bugs, commit, push,
-  report briefly and wait.
-- Ask one short question at a time when you need input.
-- Never claim something was tested unless you ran it. List what I must
-  check myself.
-- No placeholders or unfinished features.
-- If you cannot access GitHub or Windows, say so and give me exact steps.
+## 13. Working Rules
+Private GitHub repository. Continue through the phases without waiting for new prompts; commit, push, and report progress after each. Ask one short question at a time only when input or approval is needed. Never claim untested work was tested. No placeholders. Tag `1.0.0` only after manual Windows checks are confirmed.

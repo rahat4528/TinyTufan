@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from PySide6.QtCore import QDateTime, Qt, Signal
@@ -228,7 +229,8 @@ class SettingsWindow(QDialog):
         self._app_cooldown.setValue(s.app_comment_cooldown_minutes)
 
     def _collect_settings(self) -> AppSettings:
-        return AppSettings(
+        return replace(
+            self._settings,
             language=str(self._lang.currentData()),
             voice_enabled=self._voice_enabled.isChecked(),
             voice_volume=self._volume_slider.value(),

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QDialog
 
 from tinytufan import __app_name__
 from tinytufan.app.autostart import set_start_with_windows
+from tinytufan.app.logging_setup import configure_logging
 from tinytufan.app.single_instance import SingleInstanceGuard
 from tinytufan.features.scheduler import FeatureScheduler
 from tinytufan.games.logic import CatchMeGame, dodge_position
@@ -64,6 +65,7 @@ class _NoticeBridge(QObject):
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_logging()
     app = QApplication(argv if argv is not None else sys.argv)
     app.setApplicationName(__app_name__)
     app.setQuitOnLastWindowClosed(False)

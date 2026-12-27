@@ -45,8 +45,8 @@ class MoodEngine:
       6. Baseline CONTENT
     """
 
-    BORED_AFTER_SECONDS = 4 * 60.0      # 4 min idle
-    SLEEPY_AFTER_SECONDS = 10 * 60.0    # 10 min idle
+    BORED_AFTER_SECONDS = 10 * 60.0     # 10 min idle (per final blueprint)
+    SLEEPY_AFTER_SECONDS = 25 * 60.0    # 25 min long idle
     REACTION_DURATION = 18.0            # seconds for HAPPY / EXCITED pulse
 
     def __init__(
