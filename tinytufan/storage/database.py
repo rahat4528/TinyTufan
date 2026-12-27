@@ -87,6 +87,14 @@ class AppSettings:
     click_through: bool = False
     window_walking_enabled: bool = False
     skin: str = "ginger"               # "ginger", "midnight", "cloud"
+    outfit: str = "none"               # "none", "party_hat", "wizard_hat", "sunglasses", "bowtie", "scarf"
+    festivals_enabled: bool = True
+    eid_date: str = ""                 # Optional YYYY-MM-DD (lunar date varies by region)
+    edge_climb_enabled: bool = False
+    second_pet_enabled: bool = False
+    update_check_enabled: bool = False
+    update_github_token: str = ""      # Optional read-only PAT (DPAPI-encrypted)
+    update_manifest_url: str = ""      # Optional public version.json URL
     start_with_windows: bool = False
     is_upset: bool = False
 
@@ -136,6 +144,10 @@ _BOOL_FIELDS = {
     "todo_nudges_enabled",
     "click_through",
     "window_walking_enabled",
+    "festivals_enabled",
+    "edge_climb_enabled",
+    "second_pet_enabled",
+    "update_check_enabled",
     "dark_mode",
     "first_run_done",
     "start_with_windows",
@@ -271,7 +283,7 @@ class Storage:
                     data[key] = int(raw)
                 except ValueError:
                     pass
-            elif key == "azure_speech_key":
+            elif key in ("azure_speech_key", "update_github_token"):
                 data[key] = unprotect_secret(raw)
             else:
                 data[key] = raw
@@ -280,6 +292,7 @@ class Storage:
     def save_settings(self, settings: AppSettings) -> None:
         payload = asdict(settings)
         payload["azure_speech_key"] = protect_secret(settings.azure_speech_key)
+        payload["update_github_token"] = protect_secret(settings.update_github_token)
         with self._conn:
             self._conn.executemany(
                 """
