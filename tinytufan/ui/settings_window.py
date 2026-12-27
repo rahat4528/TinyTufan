@@ -147,6 +147,9 @@ class SettingsWindow(QDialog):
         self._break_min.setRange(1, 60)
         form.addRow("Break duration (min):", self._break_min)
 
+        self._focus_quiet = QCheckBox("Quiet mode during focus (suppress app comments)", tab)
+        form.addRow(self._focus_quiet)
+
         self._water_min = QSpinBox(tab)
         self._water_min.setRange(5, 240)
         form.addRow("Water alert every (min):", self._water_min)
@@ -180,11 +183,16 @@ class SettingsWindow(QDialog):
             QDateTime(default_due.year, default_due.month, default_due.day, default_due.hour, default_due.minute, 0)
         )
 
+        self._reminder_recurrence = QComboBox(tab)
+        self._reminder_recurrence.addItem("One-time", "once")
+        self._reminder_recurrence.addItem("Daily", "daily")
+
         add_btn = QPushButton("Add Reminder", tab)
         add_btn.clicked.connect(self._on_add_reminder)
 
         row = QHBoxLayout()
         row.addWidget(self._reminder_due)
+        row.addWidget(self._reminder_recurrence)
         row.addWidget(add_btn)
 
         self._reminder_list = QListWidget(tab)
@@ -212,6 +220,7 @@ class SettingsWindow(QDialog):
 
         self._focus_min.setValue(s.focus_minutes)
         self._break_min.setValue(s.break_minutes)
+        self._focus_quiet.setChecked(s.focus_quiet_mode)
         self._water_min.setValue(s.water_interval_minutes)
         self._bat_low.setValue(s.battery_low_percent)
         self._bat_full.setValue(s.battery_full_percent)
@@ -230,6 +239,7 @@ class SettingsWindow(QDialog):
             azure_speech_region=self._azure_region.text().strip(),
             focus_minutes=self._focus_min.value(),
             break_minutes=self._break_min.value(),
+            focus_quiet_mode=self._focus_quiet.isChecked(),
             water_interval_minutes=self._water_min.value(),
             battery_low_percent=self._bat_low.value(),
             battery_full_percent=self._bat_full.value(),
@@ -248,7 +258,8 @@ class SettingsWindow(QDialog):
     def _refresh_reminders(self) -> None:
         self._reminder_list.clear()
         for r in self._storage.list_reminders(include_completed=False):
-            item = QListWidgetItem(f"[{r.due_at.replace('T', ' ')}] {r.text}")
+            tag = " [Daily]" if r.recurrence == "daily" else ""
+            item = QListWidgetItem(f"[{r.due_at.replace('T', ' ')}]{tag} {r.text}")
             item.setData(1, r.id)
             self._reminder_list.addItem(item)
 
@@ -257,7 +268,8 @@ class SettingsWindow(QDialog):
         if not text:
             return
         due_py = self._reminder_due.dateTime().toPython()
-        self._storage.add_reminder(text, due_py)
+        recurrence = str(self._reminder_recurrence.currentData())
+        self._storage.add_reminder(text, due_py, recurrence=recurrence)
         self._reminder_text.clear()
         self._refresh_reminders()
 

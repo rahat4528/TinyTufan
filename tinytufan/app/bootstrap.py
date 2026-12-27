@@ -272,7 +272,10 @@ def main(argv: list[str] | None = None) -> int:
         reminders = storage.list_reminders(include_completed=False)
         events = scheduler.poll(battery=battery, active_process=proc, reminders=reminders)
         for ev in events:
-            if ev.kind == "focus_done":
+            if ev.kind == "wake":
+                window.physics.set_screens(collect_screen_rects())
+                window.move(int(round(window.physics.x)), int(round(window.physics.y)))
+            elif ev.kind == "focus_done":
                 mood_engine.set_focus_active(False)
                 mood_engine.trigger_happy()
                 say(pick_line(FOCUS_BREAK_LINES, rng))
@@ -292,7 +295,10 @@ def main(argv: list[str] | None = None) -> int:
             elif ev.kind == "reminder":
                 say(BilingualLine(f"Reminder: {ev.detail}", f"মনে করিয়ে দিচ্ছি: {ev.detail}"))
                 if ev.reminder_id is not None:
-                    storage.mark_reminder_completed(ev.reminder_id)
+                    if ev.recurrence == "daily":
+                        storage.advance_daily_reminder(ev.reminder_id)
+                    else:
+                        storage.mark_reminder_completed(ev.reminder_id)
 
     monitor_timer.timeout.connect(poll_monitors)
 
@@ -340,9 +346,28 @@ def main(argv: list[str] | None = None) -> int:
     window.start_animation()
     monitor_timer.start()
 
-    if mood_engine.is_upset:
-        QTimer.singleShot(600, lambda: say(pick_line(UPSET_LINES, rng)))
-    else:
-        QTimer.singleShot(600, lambda: say(pick_line(GREETING_LINES, rng)))
+    def announce_startup() -> None:
+        missed = storage.list_missed_reminders()
+        if missed:
+            titles = ", ".join(r.text for r in missed[:3])
+            extra = f" (+{len(missed) - 3} more)" if len(missed) > 3 else ""
+            say(
+                BilingualLine(
+                    f"Welcome back! Missed reminders: {titles}{extra}",
+                    f"ফিরে এসেছো! মিস হওয়া রিমাইন্ডার আছে: {len(missed)}টি।",
+                ),
+                duration_ms=8000,
+            )
+            for r in missed:
+                if r.recurrence == "daily":
+                    storage.advance_daily_reminder(r.id)
+                else:
+                    storage.mark_reminder_completed(r.id)
+        elif mood_engine.is_upset:
+            say(pick_line(UPSET_LINES, rng))
+        else:
+            say(pick_line(GREETING_LINES, rng))
+
+    QTimer.singleShot(600, announce_startup)
 
     return app.exec()
