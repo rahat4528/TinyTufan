@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from tinytufan.ui.speech_bubble import choose_bilingual_font
+from tinytufan.ui.theme import dialog_stylesheet, secondary_button_style
 
 
 class SnoozeDialog(QDialog):
@@ -21,17 +22,13 @@ class SnoozeDialog(QDialog):
     snoozed = Signal(int)   # minutes
     completed = Signal()
 
-    def __init__(self, reminder_text: str, parent: QWidget | None = None) -> None:
+    def __init__(self, reminder_text: str, parent: QWidget | None = None, dark_mode: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle("Reminder")
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
         self.setFixedWidth(340)
         self._acted = False
-        self.setStyleSheet(
-            "QDialog { background: #FFF8EE; color: #3B2416; }"
-            "QPushButton { background: #E58A3E; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 10px; font-weight: 600; }"
-            "QPushButton:hover { background: #D2762B; }"
-        )
+        self.setStyleSheet(dialog_stylesheet(dark_mode))
         font = choose_bilingual_font(10)
 
         label = QLabel(f"Reminder:\n{reminder_text}", self)
@@ -41,11 +38,11 @@ class SnoozeDialog(QDialog):
         row = QHBoxLayout()
         for mins in (5, 10, 30):
             btn = QPushButton(f"Snooze {mins}m", self)
+            btn.setStyleSheet(secondary_button_style(dark_mode))
             btn.clicked.connect(lambda _=False, m=mins: self._snooze(m))
             row.addWidget(btn)
 
         done_btn = QPushButton("Done", self)
-        done_btn.setStyleSheet("background: #3B8C75; color: #FFFFFF;")
         done_btn.clicked.connect(self._done)
 
         layout = QVBoxLayout(self)

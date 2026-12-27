@@ -14,21 +14,17 @@ from PySide6.QtWidgets import (
 
 from tinytufan.pet.dialogue import is_apology_text
 from tinytufan.ui.speech_bubble import choose_bilingual_font
+from tinytufan.ui.theme import RED, dialog_stylesheet, secondary_button_style
 
 
 class ApologyDialog(QDialog):
     """Prompts the user to apologize to Tufan by typing 'sorry' or 'দুঃখিত'."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, dark_mode: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle("Apologize to Tufan")
         self.setFixedWidth(300)
-        self.setStyleSheet(
-            "QDialog { background: #FFF8EE; color: #3B2416; }"
-            "QLineEdit { background: #FFFFFF; border: 1.5px solid #D7A06A; border-radius: 8px; padding: 6px; }"
-            "QPushButton { background: #E58A3E; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 14px; font-weight: 600; }"
-            "QPushButton:hover { background: #D2762B; }"
-        )
+        self.setStyleSheet(dialog_stylesheet(dark_mode))
         font = choose_bilingual_font(10)
 
         prompt = QLabel('Type "sorry" or "দুঃখিত" to apologize:', self)
@@ -41,12 +37,12 @@ class ApologyDialog(QDialog):
 
         self._hint = QLabel("", self)
         self._hint.setFont(font)
-        self._hint.setStyleSheet("color: #A63A22;")
+        self._hint.setStyleSheet(f"color: {RED};")
 
         submit = QPushButton("Send", self)
         submit.clicked.connect(self._on_submit)
         cancel = QPushButton("Cancel", self)
-        cancel.setStyleSheet("background: #C9B29B; color: #3B2416;")
+        cancel.setStyleSheet(secondary_button_style(dark_mode))
         cancel.clicked.connect(self.reject)
 
         btn_row = QHBoxLayout()

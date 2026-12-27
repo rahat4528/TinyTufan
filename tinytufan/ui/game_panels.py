@@ -20,13 +20,7 @@ from tinytufan.games.logic import (
     RpsChoice,
 )
 from tinytufan.ui.speech_bubble import choose_bilingual_font
-
-_PANEL_STYLE = (
-    "QDialog { background: #FFF8EE; color: #3B2416; }"
-    "QPushButton { background: #E58A3E; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 12px; font-weight: 600; }"
-    "QPushButton:hover { background: #D2762B; }"
-    "QSpinBox { background: #FFFFFF; border: 1.5px solid #D7A06A; border-radius: 6px; padding: 4px; }"
-)
+from tinytufan.ui.theme import dialog_stylesheet, secondary_button_style
 
 
 class RpsDialog(QDialog):
@@ -34,11 +28,11 @@ class RpsDialog(QDialog):
 
     message_emitted = Signal(str, str)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, dark_mode: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle("Rock Paper Scissors")
         self.setFixedWidth(330)
-        self.setStyleSheet(_PANEL_STYLE)
+        self.setStyleSheet(dialog_stylesheet(dark_mode))
         self._game = RockPaperScissors()
         font = choose_bilingual_font(10)
 
@@ -60,10 +54,10 @@ class RpsDialog(QDialog):
 
         footer = QHBoxLayout()
         reset_btn = QPushButton("Reset Score", self)
-        reset_btn.setStyleSheet("background: #C9B29B; color: #3B2416;")
+        reset_btn.setStyleSheet(secondary_button_style(dark_mode))
         reset_btn.clicked.connect(self._reset)
         close_btn = QPushButton("Close", self)
-        close_btn.setStyleSheet("background: #C9B29B; color: #3B2416;")
+        close_btn.setStyleSheet(secondary_button_style(dark_mode))
         close_btn.clicked.connect(self.close)
         footer.addWidget(reset_btn)
         footer.addStretch()
@@ -97,11 +91,11 @@ class GuessNumberDialog(QDialog):
 
     message_emitted = Signal(str, str)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, dark_mode: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle("Guess My Number")
         self.setFixedWidth(330)
-        self.setStyleSheet(_PANEL_STYLE)
+        self.setStyleSheet(dialog_stylesheet(dark_mode))
         self._game = GuessMyNumber()
         font = choose_bilingual_font(10)
 
@@ -118,10 +112,10 @@ class GuessNumberDialog(QDialog):
         guess_btn = QPushButton("Guess", self)
         guess_btn.clicked.connect(self._on_guess)
         reset_btn = QPushButton("New Game", self)
-        reset_btn.setStyleSheet("background: #C9B29B; color: #3B2416;")
+        reset_btn.setStyleSheet(secondary_button_style(dark_mode))
         reset_btn.clicked.connect(self._on_reset)
         close_btn = QPushButton("Close", self)
-        close_btn.setStyleSheet("background: #C9B29B; color: #3B2416;")
+        close_btn.setStyleSheet(secondary_button_style(dark_mode))
         close_btn.clicked.connect(self.close)
 
         row = QHBoxLayout()
@@ -156,11 +150,11 @@ class CatchMeDialog(QDialog):
     start_requested = Signal()
     stop_requested = Signal()
 
-    def __init__(self, game: CatchMeGame, parent: QWidget | None = None) -> None:
+    def __init__(self, game: CatchMeGame, parent: QWidget | None = None, dark_mode: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle("Catch Me! (30s)")
         self.setFixedWidth(300)
-        self.setStyleSheet(_PANEL_STYLE)
+        self.setStyleSheet(dialog_stylesheet(dark_mode))
         self._game = game
         font = choose_bilingual_font(10)
 
@@ -173,10 +167,10 @@ class CatchMeDialog(QDialog):
         self._start_btn = QPushButton("Start / Restart", self)
         self._start_btn.clicked.connect(self._on_start)
         self._stop_btn = QPushButton("Stop", self)
-        self._stop_btn.setStyleSheet("background: #C9B29B; color: #3B2416;")
+        self._stop_btn.setStyleSheet(secondary_button_style(dark_mode))
         self._stop_btn.clicked.connect(self._on_stop)
         close_btn = QPushButton("Close", self)
-        close_btn.setStyleSheet("background: #C9B29B; color: #3B2416;")
+        close_btn.setStyleSheet(secondary_button_style(dark_mode))
         close_btn.clicked.connect(self.close)
 
         row = QHBoxLayout()

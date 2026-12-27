@@ -50,6 +50,7 @@ from tinytufan.ui.settings_window import SettingsWindow
 from tinytufan.ui.snooze_dialog import SnoozeDialog
 from tinytufan.ui.speech_bubble import SpeechBubble
 from tinytufan.ui.stats_dialog import StatsDialog
+from tinytufan.ui.theme import bring_dialog_to_front
 from tinytufan.ui.todo_dialog import TodoDialog
 from tinytufan.ui.tray import TrayController
 from tinytufan.voice.base import VoiceSettings
@@ -60,6 +61,8 @@ def _to_voice_settings(s: AppSettings) -> VoiceSettings:
     return VoiceSettings(
         voice_enabled=s.voice_enabled,
         volume=s.voice_volume,
+        rate=s.voice_rate,
+        pitch=s.voice_pitch,
         muted=s.voice_muted,
         english_voice_enabled=s.english_voice_enabled,
         bangla_voice_enabled=s.bangla_voice_enabled,
@@ -113,6 +116,12 @@ def main(argv: list[str] | None = None) -> int:
     window.set_scale_percent(settings.pet_scale)
     window.set_skin(settings.skin)
     window.set_window_walking(settings.window_walking_enabled)
+    # Restore last saved position (clamped safely to active monitors).
+    if settings.last_x >= 0 and settings.last_y >= 0:
+        window.physics.x = float(settings.last_x)
+        window.physics.y = float(settings.last_y)
+        window.physics.ensure_on_screen()
+        window.move(int(round(window.physics.x)), int(round(window.physics.y)))
     bubble = SpeechBubble()
     tray = TrayController(parent=app)
     if scheduler.restore_focus_state(settings.focus_phase_saved, settings.focus_end_iso):
@@ -155,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
             return
         x = rng.uniform(scr.left + 20.0, max(scr.left + 20.0, scr.right - window.width() - 20.0))
         y = rng.uniform(scr.top + 20.0, max(scr.top + 20.0, scr.bottom - window.height() - 20.0))
-        window.hop_to(x, y)
+        window.hop_to(x, y, smooth=True)
 
     def persist_focus_state() -> None:
         phase, end_iso = scheduler.export_focus_state()
@@ -195,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
                 rng=rng,
             )
             if new_pos is not None:
-                window.hop_to(new_pos[0], new_pos[1])
+                window.hop_to(new_pos[0], new_pos[1], smooth=True)
         if isinstance(dlg, CatchMeDialog):
             dlg.refresh_status()
 
@@ -219,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
             return
         reminder = reminder_queue.pop(0)
         say(BilingualLine(f"Reminder: {reminder.text}", f"মনে করিয়ে দিচ্ছি: {reminder.text}"))
-        dlg = SnoozeDialog(reminder.text, window)
+        dlg = SnoozeDialog(reminder.text, window, dark_mode=settings.dark_mode)
         active_reminder_dlg["dlg"] = dlg
 
         def on_snoozed(mins: int, rid: int = reminder.id) -> None:
@@ -299,17 +308,17 @@ def main(argv: list[str] | None = None) -> int:
         if _raise_if_open(kind):
             return
         if kind == "rps":
-            dlg = RpsDialog(window)
+            dlg = RpsDialog(window, dark_mode=settings.dark_mode)
             dlg.message_emitted.connect(lambda en, bn: say(BilingualLine(en, bn)))
             open_dialogs["rps"] = dlg
-            dlg.show()
+            bring_dialog_to_front(dlg)
         elif kind == "guess":
-            dlg = GuessNumberDialog(window)
+            dlg = GuessNumberDialog(window, dark_mode=settings.dark_mode)
             dlg.message_emitted.connect(lambda en, bn: say(BilingualLine(en, bn)))
             open_dialogs["guess"] = dlg
-            dlg.show()
+            bring_dialog_to_front(dlg)
         elif kind == "catch":
-            dlg = CatchMeDialog(catch_game, window)
+            dlg = CatchMeDialog(catch_game, window, dark_mode=settings.dark_mode)
 
             def start_catch() -> None:
                 if not mood_engine.can_play_games:
@@ -326,12 +335,12 @@ def main(argv: list[str] | None = None) -> int:
             dlg.stop_requested.connect(stop_catch)
             dlg.finished.connect(stop_catch)
             open_dialogs["catch"] = dlg
-            dlg.show()
+            bring_dialog_to_front(dlg)
 
     def open_todo() -> None:
         if _raise_if_open("todo"):
             return
-        dlg = TodoDialog(storage, settings.todo_nudges_enabled, window)
+        dlg = TodoDialog(storage, settings.todo_nudges_enabled, window, dark_mode=settings.dark_mode)
 
         def on_nudge(enabled: bool) -> None:
             settings.todo_nudges_enabled = bool(enabled)
@@ -340,7 +349,7 @@ def main(argv: list[str] | None = None) -> int:
 
         dlg.nudges_toggled.connect(on_nudge)
         open_dialogs["todo"] = dlg
-        dlg.show()
+        bring_dialog_to_front(dlg)
 
     def open_stats() -> None:
         if _raise_if_open("stats"):
@@ -348,9 +357,9 @@ def main(argv: list[str] | None = None) -> int:
             if isinstance(dlg, StatsDialog):
                 dlg.refresh()
             return
-        dlg = StatsDialog(storage, window)
+        dlg = StatsDialog(storage, window, dark_mode=settings.dark_mode)
         open_dialogs["stats"] = dlg
-        dlg.show()
+        bring_dialog_to_front(dlg)
 
     def on_feed() -> None:
         mood_engine.record_interaction()
@@ -453,9 +462,17 @@ def main(argv: list[str] | None = None) -> int:
             if updated.start_with_windows != old_autostart:
                 set_start_with_windows(updated.start_with_windows)
 
+        def on_test_voice(lang: str, preview_cfg: AppSettings) -> None:
+            voice.update_settings(_to_voice_settings(preview_cfg))
+            if lang == "en":
+                voice.speak("Hey! This is Tufan speaking in English.", "en")
+            else:
+                voice.speak("হ্যালো! আমি তুফান, বাংলায় কথা বলছি।", "bn")
+
         dlg.settings_saved.connect(on_saved)
+        dlg.test_voice_requested.connect(on_test_voice)
         open_dialogs["settings"] = dlg
-        dlg.show()
+        bring_dialog_to_front(dlg)
 
     def set_language(lang: str) -> None:
         settings.language = lang
@@ -469,7 +486,10 @@ def main(argv: list[str] | None = None) -> int:
         voice.update_settings(_to_voice_settings(settings))
 
     def open_apology_dialog() -> None:
-        dlg = ApologyDialog(window)
+        from PySide6.QtCore import Qt
+
+        dlg = ApologyDialog(window, dark_mode=settings.dark_mode)
+        dlg.setWindowFlags(dlg.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             window.accept_apology()
 
@@ -573,6 +593,9 @@ def main(argv: list[str] | None = None) -> int:
         monitor_timer.stop()
         catch_timer.stop()
         walk_timer.stop()
+        settings.last_x = int(round(window.physics.x))
+        settings.last_y = int(round(window.physics.y))
+        persist_focus_state()
         window.stop_animation()
         bubble.hide()
         tray.hide()
@@ -608,6 +631,16 @@ def main(argv: list[str] | None = None) -> int:
                 prompt_reminder(r)
         elif mood_engine.is_upset:
             say(pick_line(UPSET_LINES, rng))
+        elif not settings.first_run_done:
+            settings.first_run_done = True
+            storage.save_settings(settings)
+            say(
+                BilingualLine(
+                    "Hi! Drag me to perch, right-click for menu/games/settings, double-click gently? I'll tumble! Tray icon always brings me back.",
+                    "হ্যালো! ড্র্যাগ করে যেখানে খুশি বসাও, রাইট-ক্লিকে মেনু/গেমস/সেটিংস। ট্রে আইকন থেকে সবসময় ফিরে পাবে!",
+                ),
+                duration_ms=9000,
+            )
         else:
             say(pick_line(GREETING_LINES, rng))
 

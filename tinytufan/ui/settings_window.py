@@ -28,12 +28,14 @@ from PySide6.QtWidgets import (
 from tinytufan.pet.skins import SKINS
 from tinytufan.storage.database import WEEKDAY_NAMES, AppSettings, Storage, parse_weekly_days
 from tinytufan.ui.speech_bubble import choose_bilingual_font
+from tinytufan.ui.theme import danger_button_style, dialog_stylesheet, secondary_button_style
 
 
 class SettingsWindow(QDialog):
     """Configures TinyTufan preferences, privacy-disclosed Azure Bangla voice, and reminders."""
 
     settings_saved = Signal(AppSettings)
+    test_voice_requested = Signal(str, AppSettings)  # "en" or "bn"
 
     def __init__(
         self,
@@ -46,16 +48,8 @@ class SettingsWindow(QDialog):
         self._settings = settings
 
         self.setWindowTitle("TinyTufan Settings")
-        self.setMinimumWidth(420)
-        self.setStyleSheet(
-            "QDialog { background: #FFF8EE; color: #3B2416; }"
-            "QTabWidget::pane { border: 1.5px solid #E0B992; border-radius: 8px; background: #FFFDF9; }"
-            "QTabBar::tab { background: #F2E2CF; color: #3B2416; padding: 6px 14px; border-top-left-radius: 6px; border-top-right-radius: 6px; margin-right: 2px; }"
-            "QTabBar::tab:selected { background: #E58A3E; color: #FFFFFF; font-weight: 600; }"
-            "QLineEdit, QSpinBox, QComboBox, QDateTimeEdit, QListWidget { background: #FFFFFF; border: 1.2px solid #D7A06A; border-radius: 6px; padding: 4px; }"
-            "QPushButton { background: #E58A3E; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 14px; font-weight: 600; }"
-            "QPushButton:hover { background: #D2762B; }"
-        )
+        self.setMinimumWidth(440)
+        self.setStyleSheet(dialog_stylesheet(settings.dark_mode))
         font = choose_bilingual_font(9)
         self.setFont(font)
 
@@ -68,7 +62,7 @@ class SettingsWindow(QDialog):
         save_btn = QPushButton("Save", self)
         save_btn.clicked.connect(self._on_save)
         close_btn = QPushButton("Close", self)
-        close_btn.setStyleSheet("background: #C9B29B; color: #3B2416;")
+        close_btn.setStyleSheet(secondary_button_style(settings.dark_mode))
         close_btn.clicked.connect(self.reject)
 
         buttons = QHBoxLayout()
@@ -111,6 +105,34 @@ class SettingsWindow(QDialog):
         form.addRow(self._voice_enabled)
         form.addRow(self._voice_muted)
         form.addRow("Volume:", vol_row)
+
+        self._rate_slider = QSlider(Qt.Orientation.Horizontal, tab)
+        self._rate_slider.setRange(-5, 5)
+        self._rate_label = QLabel("-1", tab)
+        self._rate_slider.valueChanged.connect(lambda v: self._rate_label.setText(f"{v:+d}"))
+        rate_row = QHBoxLayout()
+        rate_row.addWidget(self._rate_slider)
+        rate_row.addWidget(self._rate_label)
+        form.addRow("Speed:", rate_row)
+
+        self._pitch_slider = QSlider(Qt.Orientation.Horizontal, tab)
+        self._pitch_slider.setRange(-5, 5)
+        self._pitch_label = QLabel("0", tab)
+        self._pitch_slider.valueChanged.connect(lambda v: self._pitch_label.setText(f"{v:+d}"))
+        pitch_row = QHBoxLayout()
+        pitch_row.addWidget(self._pitch_slider)
+        pitch_row.addWidget(self._pitch_label)
+        form.addRow("Pitch:", pitch_row)
+
+        test_en = QPushButton("Test English", tab)
+        test_en.clicked.connect(lambda: self.test_voice_requested.emit("en", self._collect_settings()))
+        test_bn = QPushButton("Test Bangla", tab)
+        test_bn.clicked.connect(lambda: self.test_voice_requested.emit("bn", self._collect_settings()))
+        test_row = QHBoxLayout()
+        test_row.addWidget(test_en)
+        test_row.addWidget(test_bn)
+        form.addRow("Preview:", test_row)
+
         form.addRow(self._en_voice)
         form.addRow(self._bn_voice)
 
@@ -141,6 +163,9 @@ class SettingsWindow(QDialog):
         self._window_walking = QCheckBox("Walk on window tops (geometry only, no titles)", tab)
         form.addRow(self._click_through)
         form.addRow(self._window_walking)
+
+        self._dark_mode = QCheckBox("Dark mode", tab)
+        form.addRow(self._dark_mode)
 
         self._start_with_win = QCheckBox("Start TinyTufan with Windows", tab)
         form.addRow(self._start_with_win)
@@ -246,7 +271,7 @@ class SettingsWindow(QDialog):
 
         self._reminder_list = QListWidget(tab)
         del_btn = QPushButton("Delete Selected", tab)
-        del_btn.setStyleSheet("background: #C96A4B; color: #FFFFFF;")
+        del_btn.setStyleSheet(danger_button_style())
         del_btn.clicked.connect(self._on_delete_reminder)
 
         layout.addWidget(self._reminder_text)
@@ -262,6 +287,8 @@ class SettingsWindow(QDialog):
         self._voice_enabled.setChecked(s.voice_enabled)
         self._voice_muted.setChecked(s.voice_muted)
         self._volume_slider.setValue(max(0, min(100, s.voice_volume)))
+        self._rate_slider.setValue(max(-5, min(5, s.voice_rate)))
+        self._pitch_slider.setValue(max(-5, min(5, s.voice_pitch)))
         self._en_voice.setChecked(s.english_voice_enabled)
         self._bn_voice.setChecked(s.bangla_voice_enabled)
         self._azure_key.setText(s.azure_speech_key)
@@ -271,6 +298,7 @@ class SettingsWindow(QDialog):
         self._skin.setCurrentIndex(max(0, skin_idx))
         self._click_through.setChecked(s.click_through)
         self._window_walking.setChecked(s.window_walking_enabled)
+        self._dark_mode.setChecked(s.dark_mode)
         self._start_with_win.setChecked(s.start_with_windows)
 
         self._focus_min.setValue(s.focus_minutes)
@@ -296,6 +324,8 @@ class SettingsWindow(QDialog):
             language=str(self._lang.currentData()),
             voice_enabled=self._voice_enabled.isChecked(),
             voice_volume=self._volume_slider.value(),
+            voice_rate=self._rate_slider.value(),
+            voice_pitch=self._pitch_slider.value(),
             voice_muted=self._voice_muted.isChecked(),
             english_voice_enabled=self._en_voice.isChecked(),
             bangla_voice_enabled=self._bn_voice.isChecked(),
@@ -305,6 +335,7 @@ class SettingsWindow(QDialog):
             skin=str(self._skin.currentData()),
             click_through=self._click_through.isChecked(),
             window_walking_enabled=self._window_walking.isChecked(),
+            dark_mode=self._dark_mode.isChecked(),
             focus_minutes=self._focus_min.value(),
             break_minutes=self._break_min.value(),
             focus_quiet_mode=self._focus_quiet.isChecked(),
