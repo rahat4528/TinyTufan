@@ -1,4 +1,4 @@
-"""SQLite persistence for TinyTufan settings and reminders under %APPDATA%\\TinyTufan."""
+"""SQLite persistence for TinyTufan settings, reminders, todos, and focus statistics."""
 
 from __future__ import annotations
 
@@ -11,6 +11,9 @@ from typing import Any
 
 from tinytufan.storage.secrets import protect_secret, unprotect_secret
 
+WEEKDAY_NAMES: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+_WEEKDAY_TO_IDX = {name: i for i, name in enumerate(WEEKDAY_NAMES)}
+
 
 def default_data_dir() -> Path:
     """Return %APPDATA%\\TinyTufan (or user home fallback if unset)."""
@@ -22,6 +25,26 @@ def default_data_dir() -> Path:
 
 def default_db_path() -> Path:
     return default_data_dir() / "tinytufan.db"
+
+
+def parse_ignored_apps(raw: str) -> set[str]:
+    """Parse comma/newline-separated process names into normalized lowercase set."""
+    items: set[str] = set()
+    for part in raw.replace("\n", ",").split(","):
+        clean = part.strip().lower()
+        if clean:
+            items.add(clean)
+    return items
+
+
+def parse_weekly_days(raw: str) -> set[int]:
+    """Parse 'mon,wed,fri' into weekday indices (0=Mon..6=Sun)."""
+    days: set[int] = set()
+    for part in raw.lower().split(","):
+        name = part.strip()[:3]
+        if name in _WEEKDAY_TO_IDX:
+            days.add(_WEEKDAY_TO_IDX[name])
+    return days
 
 
 @dataclass
@@ -40,23 +63,56 @@ class AppSettings:
     break_minutes: int = 5
     focus_quiet_mode: bool = True      # Suppress app comments during active focus
     water_interval_minutes: int = 60
+    water_enabled: bool = True
+    eye_break_minutes: int = 20
+    eye_break_enabled: bool = True
+    posture_break_minutes: int = 45
+    posture_break_enabled: bool = True
     battery_low_percent: int = 20
     battery_full_percent: int = 100
     app_comment_cooldown_minutes: int = 10
     app_comments_enabled: bool = True
+    ignored_apps: str = ""             # Comma-separated process names only
+    todo_nudges_enabled: bool = True
+    todo_nudge_minutes: int = 45
+    pet_scale: int = 100               # 60..180 percent
+    click_through: bool = False
+    window_walking_enabled: bool = False
+    skin: str = "ginger"               # "ginger", "midnight", "cloud"
     start_with_windows: bool = False
     is_upset: bool = False
 
 
 @dataclass(frozen=True)
 class Reminder:
-    """A one-time or daily reminder persisted in SQLite."""
+    """A one-time, daily, or weekly reminder persisted in SQLite."""
 
     id: int
     text: str
     due_at: str               # ISO-8601 local timestamp
     completed: bool = False
-    recurrence: str = "once"  # "once" or "daily"
+    recurrence: str = "once"  # "once", "daily", or "weekly"
+    weekly_days: str = ""     # Comma-separated weekday names e.g. "mon,wed,fri"
+
+
+@dataclass(frozen=True)
+class TodoItem:
+    """A task stored in the local to-do list."""
+
+    id: int
+    text: str
+    completed: bool = False
+    created_at: str = ""
+
+
+@dataclass(frozen=True)
+class FocusSession:
+    """A completed focus session stored for daily and weekly statistics."""
+
+    id: int
+    started_at: str
+    ended_at: str
+    minutes: int
 
 
 _BOOL_FIELDS = {
@@ -65,7 +121,13 @@ _BOOL_FIELDS = {
     "english_voice_enabled",
     "bangla_voice_enabled",
     "focus_quiet_mode",
+    "water_enabled",
+    "eye_break_enabled",
+    "posture_break_enabled",
     "app_comments_enabled",
+    "todo_nudges_enabled",
+    "click_through",
+    "window_walking_enabled",
     "start_with_windows",
     "is_upset",
 }
@@ -74,14 +136,18 @@ _INT_FIELDS = {
     "focus_minutes",
     "break_minutes",
     "water_interval_minutes",
+    "eye_break_minutes",
+    "posture_break_minutes",
     "battery_low_percent",
     "battery_full_percent",
     "app_comment_cooldown_minutes",
+    "todo_nudge_minutes",
+    "pet_scale",
 }
 
 
 class Storage:
-    """Lightweight SQLite store for settings and reminders."""
+    """Lightweight SQLite store with safe migrations and corruption recovery."""
 
     def __init__(self, db_path: Path | str | None = None) -> None:
         self.db_path = Path(db_path) if db_path is not None else default_db_path()
@@ -90,16 +156,18 @@ class Storage:
         self._conn = self._open_and_init()
 
     def _open_and_init(self) -> sqlite3.Connection:
+        conn: sqlite3.Connection | None = None
         try:
             conn = sqlite3.connect(str(self.db_path))
             conn.row_factory = sqlite3.Row
             self._init_schema(conn)
             return conn
         except sqlite3.DatabaseError:
-            try:
-                conn.close()  # type: ignore[possibly-undefined]
-            except Exception:
-                pass
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
             backup = self.db_path.with_suffix(self.db_path.suffix + ".corrupt")
             try:
                 if backup.exists():
@@ -136,11 +204,11 @@ class Storage:
                     text TEXT NOT NULL,
                     due_at TEXT NOT NULL,
                     completed INTEGER NOT NULL DEFAULT 0,
-                    recurrence TEXT NOT NULL DEFAULT 'once'
+                    recurrence TEXT NOT NULL DEFAULT 'once',
+                    weekly_days TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
-            # Safe migration for existing Phase 1-5 databases without recurrence column.
             cols = {
                 row["name"]
                 for row in conn.execute("PRAGMA table_info(reminders)").fetchall()
@@ -149,9 +217,32 @@ class Storage:
                 conn.execute(
                     "ALTER TABLE reminders ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'once'"
                 )
+            if "weekly_days" not in cols:
+                conn.execute(
+                    "ALTER TABLE reminders ADD COLUMN weekly_days TEXT NOT NULL DEFAULT ''"
+                )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS todos (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    text TEXT NOT NULL,
+                    completed INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS focus_sessions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    started_at TEXT NOT NULL,
+                    ended_at TEXT NOT NULL,
+                    minutes INTEGER NOT NULL
+                )
+                """
+            )
 
     def load_settings(self) -> AppSettings:
-        """Load settings merged over defaults."""
         rows = self._conn.execute("SELECT key, value FROM settings").fetchall()
         data: dict[str, Any] = asdict(AppSettings())
         for row in rows:
@@ -173,7 +264,6 @@ class Storage:
         return AppSettings(**data)
 
     def save_settings(self, settings: AppSettings) -> None:
-        """Persist all settings atomically, encrypting secrets with Windows DPAPI."""
         payload = asdict(settings)
         payload["azure_speech_key"] = protect_secret(settings.azure_speech_key)
         with self._conn:
@@ -182,41 +272,50 @@ class Storage:
                 INSERT INTO settings (key, value) VALUES (?, ?)
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value
                 """,
-                [(k, "1" if isinstance(v, bool) and v else "0" if isinstance(v, bool) else str(v))
-                 for k, v in payload.items()],
+                [
+                    (k, "1" if isinstance(v, bool) and v else "0" if isinstance(v, bool) else str(v))
+                    for k, v in payload.items()
+                ],
             )
+
+    # --- Reminders ---
 
     def add_reminder(
         self,
         text: str,
         due_at: datetime | str,
         recurrence: str = "once",
+        weekly_days: str = "",
     ) -> Reminder:
-        """Create and persist a one-time or daily reminder."""
         clean_text = text.strip()
         if not clean_text:
             raise ValueError("Reminder text cannot be empty.")
         rec = recurrence.strip().lower()
-        if rec not in ("once", "daily"):
+        if rec not in ("once", "daily", "weekly"):
             rec = "once"
+        norm_days = ",".join(
+            WEEKDAY_NAMES[idx] for idx in sorted(parse_weekly_days(weekly_days))
+        ) if rec == "weekly" else ""
         due_str = due_at.isoformat(timespec="seconds") if isinstance(due_at, datetime) else str(due_at)
         with self._conn:
             cur = self._conn.execute(
-                "INSERT INTO reminders (text, due_at, completed, recurrence) VALUES (?, ?, 0, ?)",
-                (clean_text, due_str, rec),
+                "INSERT INTO reminders (text, due_at, completed, recurrence, weekly_days) VALUES (?, ?, 0, ?, ?)",
+                (clean_text, due_str, rec, norm_days),
             )
             rid = int(cur.lastrowid)
-        return Reminder(id=rid, text=clean_text, due_at=due_str, completed=False, recurrence=rec)
+        return Reminder(
+            id=rid, text=clean_text, due_at=due_str, completed=False,
+            recurrence=rec, weekly_days=norm_days,
+        )
 
     def list_reminders(self, include_completed: bool = False) -> list[Reminder]:
-        """Return reminders ordered by due time."""
         if include_completed:
             rows = self._conn.execute(
-                "SELECT id, text, due_at, completed, recurrence FROM reminders ORDER BY due_at ASC, id ASC"
+                "SELECT id, text, due_at, completed, recurrence, weekly_days FROM reminders ORDER BY due_at ASC, id ASC"
             ).fetchall()
         else:
             rows = self._conn.execute(
-                "SELECT id, text, due_at, completed, recurrence FROM reminders WHERE completed = 0 ORDER BY due_at ASC, id ASC"
+                "SELECT id, text, due_at, completed, recurrence, weekly_days FROM reminders WHERE completed = 0 ORDER BY due_at ASC, id ASC"
             ).fetchall()
         return [
             Reminder(
@@ -225,12 +324,12 @@ class Storage:
                 due_at=str(r["due_at"]),
                 completed=bool(r["completed"]),
                 recurrence=str(r["recurrence"] or "once"),
+                weekly_days=str(r["weekly_days"] or ""),
             )
             for r in rows
         ]
 
     def list_missed_reminders(self, now: datetime | None = None) -> list[Reminder]:
-        """Return active reminders whose due_at is already in the past."""
         cutoff = now or datetime.now()
         missed: list[Reminder] = []
         for r in self.list_reminders(include_completed=False):
@@ -242,8 +341,19 @@ class Storage:
                 missed.append(r)
         return missed
 
+    def snooze_reminder(
+        self, reminder_id: int, minutes: int, now: datetime | None = None
+    ) -> None:
+        """Push a reminder forward by 5, 10, or 30 minutes (or any positive int)."""
+        ref = now or datetime.now()
+        target = ref + timedelta(minutes=max(1, int(minutes)))
+        with self._conn:
+            self._conn.execute(
+                "UPDATE reminders SET due_at = ?, completed = 0 WHERE id = ?",
+                (target.isoformat(timespec="seconds"), reminder_id),
+            )
+
     def advance_daily_reminder(self, reminder_id: int, now: datetime | None = None) -> None:
-        """Advance a daily reminder to the next future day at the same time."""
         ref = now or datetime.now()
         row = self._conn.execute(
             "SELECT due_at FROM reminders WHERE id = ?", (reminder_id,)
@@ -262,6 +372,36 @@ class Storage:
                 (due.isoformat(timespec="seconds"), reminder_id),
             )
 
+    def advance_weekly_reminder(self, reminder_id: int, now: datetime | None = None) -> None:
+        """Advance a weekly reminder to the next matching chosen weekday in the future."""
+        ref = now or datetime.now()
+        row = self._conn.execute(
+            "SELECT due_at, weekly_days FROM reminders WHERE id = ?", (reminder_id,)
+        ).fetchone()
+        if row is None:
+            return
+        try:
+            due = datetime.fromisoformat(str(row["due_at"]))
+        except ValueError:
+            return
+        days = parse_weekly_days(str(row["weekly_days"] or ""))
+        if not days:
+            days = {due.weekday()}
+        candidate = ref.replace(
+            hour=due.hour, minute=due.minute, second=due.second, microsecond=0
+        )
+        if candidate <= ref:
+            candidate += timedelta(days=1)
+        for _ in range(8):
+            if candidate.weekday() in days and candidate > ref:
+                break
+            candidate += timedelta(days=1)
+        with self._conn:
+            self._conn.execute(
+                "UPDATE reminders SET due_at = ? WHERE id = ?",
+                (candidate.isoformat(timespec="seconds"), reminder_id),
+            )
+
     def mark_reminder_completed(self, reminder_id: int) -> None:
         with self._conn:
             self._conn.execute(
@@ -272,3 +412,93 @@ class Storage:
     def delete_reminder(self, reminder_id: int) -> None:
         with self._conn:
             self._conn.execute("DELETE FROM reminders WHERE id = ?", (reminder_id,))
+
+    # --- To-Do List ---
+
+    def add_todo(self, text: str, created_at: datetime | None = None) -> TodoItem:
+        clean = text.strip()
+        if not clean:
+            raise ValueError("Task text cannot be empty.")
+        ts = (created_at or datetime.now()).isoformat(timespec="seconds")
+        with self._conn:
+            cur = self._conn.execute(
+                "INSERT INTO todos (text, completed, created_at) VALUES (?, 0, ?)",
+                (clean, ts),
+            )
+            tid = int(cur.lastrowid)
+        return TodoItem(id=tid, text=clean, completed=False, created_at=ts)
+
+    def list_todos(self, include_completed: bool = True) -> list[TodoItem]:
+        if include_completed:
+            rows = self._conn.execute(
+                "SELECT id, text, completed, created_at FROM todos ORDER BY completed ASC, id ASC"
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT id, text, completed, created_at FROM todos WHERE completed = 0 ORDER BY id ASC"
+            ).fetchall()
+        return [
+            TodoItem(
+                id=int(r["id"]),
+                text=str(r["text"]),
+                completed=bool(r["completed"]),
+                created_at=str(r["created_at"]),
+            )
+            for r in rows
+        ]
+
+    def set_todo_completed(self, todo_id: int, completed: bool) -> None:
+        with self._conn:
+            self._conn.execute(
+                "UPDATE todos SET completed = ? WHERE id = ?",
+                (1 if completed else 0, todo_id),
+            )
+
+    def delete_todo(self, todo_id: int) -> None:
+        with self._conn:
+            self._conn.execute("DELETE FROM todos WHERE id = ?", (todo_id,))
+
+    # --- Focus Statistics ---
+
+    def record_focus_session(
+        self,
+        minutes: int,
+        ended_at: datetime | None = None,
+        started_at: datetime | None = None,
+    ) -> FocusSession:
+        mins = max(1, int(minutes))
+        end_dt = ended_at or datetime.now()
+        start_dt = started_at or (end_dt - timedelta(minutes=mins))
+        s_str = start_dt.isoformat(timespec="seconds")
+        e_str = end_dt.isoformat(timespec="seconds")
+        with self._conn:
+            cur = self._conn.execute(
+                "INSERT INTO focus_sessions (started_at, ended_at, minutes) VALUES (?, ?, ?)",
+                (s_str, e_str, mins),
+            )
+            sid = int(cur.lastrowid)
+        return FocusSession(id=sid, started_at=s_str, ended_at=e_str, minutes=mins)
+
+    def list_focus_sessions(self) -> list[FocusSession]:
+        rows = self._conn.execute(
+            "SELECT id, started_at, ended_at, minutes FROM focus_sessions ORDER BY ended_at ASC"
+        ).fetchall()
+        return [
+            FocusSession(
+                id=int(r["id"]),
+                started_at=str(r["started_at"]),
+                ended_at=str(r["ended_at"]),
+                minutes=int(r["minutes"]),
+            )
+            for r in rows
+        ]
+
+    def focus_minutes_by_day(self, days: int = 7, today: datetime | None = None) -> list[tuple[str, int]]:
+        """Return [(YYYY-MM-DD, total_minutes), ...] for the last ``days`` days ending today."""
+        end_date = (today or datetime.now()).date()
+        totals = {(end_date - timedelta(days=i)).isoformat(): 0 for i in range(days - 1, -1, -1)}
+        for session in self.list_focus_sessions():
+            day_key = session.ended_at[:10]
+            if day_key in totals:
+                totals[day_key] += session.minutes
+        return list(totals.items())
