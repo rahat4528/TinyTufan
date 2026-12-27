@@ -4,7 +4,13 @@ from enum import Enum
 
 
 class PetState(str, Enum):
-    """Behavior states driving Tufan's animation and interactions."""
+    """Behavior states driving Tufan's physics, animation, and interactions."""
 
     PERCHED = "perched"
+    DRAGGED = "dragged"
+    FALLING = "falling"
+    TUMBLING = "tumbling"
+    BOUNCING = "bouncing"
+    DIZZY = "dizzy"
+    RECOVERING = "recovering"
     IDLE = "idle"

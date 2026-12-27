@@ -24,6 +24,13 @@ class AnimationFrame:
     leg_swing_right: float    # Right dangling leg swing angle in degrees
     ear_twitch_left: float    # Left ear twitch offset in degrees
     ear_twitch_right: float   # Right ear twitch offset in degrees
+    rotation_deg: float = 0.0 # Whole-body rotation (drag tilt, tumble, dizzy wobble)
+    squash_x: float = 1.0     # Horizontal bounce/landing squash factor
+    squash_y: float = 1.0     # Vertical bounce/landing stretch factor
+    held_amount: float = 0.0  # 0..1 smooth blend into held/dragged pose
+    dizzy_amount: float = 0.0 # 0..1 smooth blend into dizzy stars/eyes
+    dizzy_phase: float = 0.0  # Spinning phase for dizzy stars
+    fall_amount: float = 0.0  # 0..1 smooth blend into falling/tumbling pose
 
 
 def _smoothstep(t: float) -> float:
@@ -31,8 +38,12 @@ def _smoothstep(t: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
+def _damp(current: float, target: float, rate: float, dt: float) -> float:
+    return current + (target - current) * (1.0 - math.exp(-rate * dt))
+
+
 class CatAnimator:
-    """Advances Tufan's idle/perched animations smoothly over time.
+    """Advances Tufan's animations smoothly across all behavior states.
 
     Designed with explicit ``dt`` stepping and an injectable ``random.Random``
     instance so unit tests can drive exact timelines without sleeping.
@@ -62,11 +73,29 @@ class CatAnimator:
         self._twitch_timer = 0.0
         self._next_twitch_in = self._rng.uniform(4.5, 9.0)
 
+        # Smoothly blended state pose channels
+        self._rotation_deg = 0.0
+        self._held_amount = 0.0
+        self._fall_amount = 0.0
+        self._dizzy_amount = 0.0
+        self._squash_x = 1.0
+        self._squash_y = 1.0
+
     @property
     def elapsed(self) -> float:
         return self._elapsed
 
-    def advance(self, dt: float) -> AnimationFrame:
+    def trigger_squash(self, strength: float) -> None:
+        """Apply a juicy landing squash that springs smoothly back to (1, 1)."""
+        s = max(0.0, min(1.0, strength))
+        self._squash_x = 1.0 + 0.24 * s
+        self._squash_y = 1.0 - 0.22 * s
+
+    def advance(
+        self,
+        dt: float,
+        rotation_deg: float | None = None,
+    ) -> AnimationFrame:
         """Advance simulation by ``dt`` seconds (clamped for safety)."""
         if dt < 0.0:
             dt = 0.0
@@ -74,6 +103,29 @@ class CatAnimator:
             dt = 0.1
 
         self._elapsed += dt
+        if rotation_deg is not None:
+            self._rotation_deg = rotation_deg
+
+        # Smoothly blend state poses so every transition flows naturally.
+        self._held_amount = _damp(
+            self._held_amount, 1.0 if self.state == PetState.DRAGGED else 0.0, 14.0, dt
+        )
+        self._fall_amount = _damp(
+            self._fall_amount,
+            1.0 if self.state in (PetState.FALLING, PetState.TUMBLING) else 0.0,
+            14.0,
+            dt,
+        )
+        self._dizzy_amount = _damp(
+            self._dizzy_amount, 1.0 if self.state == PetState.DIZZY else 0.0, 10.0, dt
+        )
+
+        # Spring squash/stretch smoothly back toward neutral
+        target_sx = 1.0 - 0.06 * self._held_amount - 0.04 * self._fall_amount
+        target_sy = 1.0 + 0.08 * self._held_amount + 0.05 * self._fall_amount
+        self._squash_x = _damp(self._squash_x, target_sx, 11.0, dt)
+        self._squash_y = _damp(self._squash_y, target_sy, 11.0, dt)
+
         self._update_blink(dt)
         left_twitch, right_twitch = self._update_ear_twitch(dt)
         return self._build_frame(left_twitch, right_twitch)
@@ -137,14 +189,31 @@ class CatAnimator:
         breath_scale_x = 1.0 + breath_wave * 0.022
         breath_scale_y = 1.0 - breath_wave * 0.018
 
-        # Tail: plush multi-harmonic sway
-        tail_angle = math.sin(t * 1.85) * 18.0 + math.sin(t * 3.7 + 0.6) * 4.5
-        tail_tip_curl = math.sin(t * 1.85 - 1.1) * 16.0
+        # Tail: faster expressive wag while held or falling/tumbling
+        tail_speed = 1.85 + 2.4 * self._fall_amount + 1.2 * self._held_amount
+        tail_amp = 18.0 + 10.0 * self._fall_amount + 5.0 * self._held_amount
+        tail_angle = math.sin(t * tail_speed) * tail_amp + math.sin(t * tail_speed * 2.0 + 0.6) * 4.5
+        tail_tip_curl = math.sin(t * tail_speed - 1.1) * (16.0 + 8.0 * self._fall_amount)
 
-        # Leg swinging: alternating pendulum while perched
-        swing_gain = 1.0 if self.state == PetState.PERCHED else 0.15
-        leg_swing_left = math.sin(t * 2.65) * 13.5 * swing_gain
-        leg_swing_right = math.sin(t * 2.65 + math.pi) * 13.5 * swing_gain
+        # Leg swinging: alternating pendulum while perched, kicking slightly when held/falling
+        if self.state == PetState.PERCHED:
+            swing_gain = 1.0
+            swing_speed = 2.65
+        elif self.state == PetState.DRAGGED:
+            swing_gain = 1.35
+            swing_speed = 4.2
+        elif self.state in (PetState.FALLING, PetState.TUMBLING):
+            swing_gain = 1.65
+            swing_speed = 7.5
+        elif self.state == PetState.DIZZY:
+            swing_gain = 0.45
+            swing_speed = 3.0
+        else:
+            swing_gain = 0.15
+            swing_speed = 2.65
+
+        leg_swing_left = math.sin(t * swing_speed) * 13.5 * swing_gain
+        leg_swing_right = math.sin(t * swing_speed + math.pi) * 13.5 * swing_gain
 
         return AnimationFrame(
             breath_offset=breath_offset,
@@ -157,4 +226,11 @@ class CatAnimator:
             leg_swing_right=leg_swing_right,
             ear_twitch_left=left_twitch,
             ear_twitch_right=right_twitch,
+            rotation_deg=self._rotation_deg,
+            squash_x=self._squash_x,
+            squash_y=self._squash_y,
+            held_amount=self._held_amount,
+            dizzy_amount=self._dizzy_amount,
+            dizzy_phase=t * 4.8,
+            fall_amount=self._fall_amount,
         )

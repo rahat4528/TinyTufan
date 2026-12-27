@@ -1,11 +1,12 @@
 """UI and rendering tests for PetWindow and TrayController."""
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QPainter
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QImage, QMouseEvent, QPainter
 
 from tinytufan.pet.animation import CatAnimator
 from tinytufan.pet.cat_painter import CANVAS_HEIGHT, CANVAS_WIDTH, CatPainter
 from tinytufan.pet.moods import Mood
+from tinytufan.pet.states import PetState
 from tinytufan.ui.pet_window import PetWindow
 from tinytufan.ui.tray import TrayController, build_tray_icon
 
@@ -38,18 +39,45 @@ def test_pet_window_renders_non_empty_pixels(qtbot) -> None:
     assert opaque_pixels > 200
 
 
-def test_cat_painter_renders_all_moods_without_error() -> None:
+def test_cat_painter_renders_all_moods_and_poses_without_error() -> None:
     painter_obj = CatPainter()
-    animator = CatAnimator()
-    frame = animator.advance(0.25)
+    for state in (PetState.PERCHED, PetState.DRAGGED, PetState.TUMBLING, PetState.DIZZY):
+        animator = CatAnimator(state=state)
+        for _ in range(20):
+            frame = animator.advance(0.05, rotation_deg=25.0 if state == PetState.TUMBLING else 0.0)
+        for mood in Mood:
+            img = QImage(CANVAS_WIDTH, CANVAS_HEIGHT, QImage.Format.Format_ARGB32)
+            img.fill(Qt.GlobalColor.transparent)
+            p = QPainter(img)
+            painter_obj.paint(p, img.rect().toRectF(), frame, mood=mood)
+            p.end()
+            assert img.pixelColor(CANVAS_WIDTH // 2, 120).alpha() > 100
 
-    for mood in Mood:
-        img = QImage(CANVAS_WIDTH, CANVAS_HEIGHT, QImage.Format.Format_ARGB32)
-        img.fill(Qt.GlobalColor.transparent)
-        p = QPainter(img)
-        painter_obj.paint(p, img.rect().toRectF(), frame, mood=mood)
-        p.end()
-        assert img.pixelColor(CANVAS_WIDTH // 2, 95).alpha() > 200
+
+def test_double_click_tumbles_and_menu_offers_say_sorry(qtbot) -> None:
+    window = PetWindow()
+    qtbot.addWidget(window)
+
+    event = QMouseEvent(
+        QMouseEvent.Type.MouseButtonDblClick,
+        QPointF(100.0, 100.0),
+        QPointF(100.0, 100.0),
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    window.mouseDoubleClickEvent(event)
+
+    assert window.physics.state == PetState.TUMBLING
+    assert window.physics.mood == Mood.UPSET
+
+    menu = window.build_context_menu()
+    labels = [a.text() for a in menu.actions() if not a.isSeparator()]
+    assert "Say sorry" in labels
+
+    sorry_action = next(a for a in menu.actions() if a.text() == "Say sorry")
+    sorry_action.trigger()
+    assert window.physics.mood == Mood.CONTENT
 
 
 def test_tray_controller_has_show_and_quit_actions(qtbot) -> None:

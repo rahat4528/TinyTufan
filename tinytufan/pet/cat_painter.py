@@ -75,18 +75,31 @@ class CatPainter:
         cx = CANVAS_WIDTH * 0.5  # 110.0
         breath = frame.breath_offset
 
-        # 1. Soft contact shadow beneath perch / legs
-        self._draw_shadow(painter, cx, 198.0, breath)
+        # 1. Soft contact shadow beneath perch / legs (fades while airborne/held)
+        shadow_alpha = max(0.0, 1.0 - 0.72 * frame.fall_amount - 0.58 * frame.held_amount)
+        self._draw_shadow(painter, cx, 198.0, breath, shadow_alpha)
+
+        # Apply whole-body tumble/tilt rotation and bounce squash/stretch around body pivot
+        painter.save()
+        pivot_y = 206.0
+        if abs(frame.rotation_deg) > 0.01:
+            painter.translate(cx, 134.0)
+            painter.rotate(frame.rotation_deg)
+            painter.translate(-cx, -134.0)
+        painter.translate(cx, pivot_y)
+        painter.scale(frame.squash_x, frame.squash_y)
+        painter.translate(-cx, -pivot_y)
 
         # 2. Animated tail behind the body
         self._draw_tail(painter, cx + 24.0, 166.0 + breath * 0.6, frame)
 
-        # 3. Dangling back legs (swing alternately while perched)
+        # 3. Dangling back legs (stretch slightly lower when held)
+        leg_drop = frame.held_amount * 7.0 + frame.fall_amount * 3.0
         self._draw_dangling_leg(
-            painter, cx - 22.0, 178.0 + breath * 0.35, frame.leg_swing_left, is_left=True
+            painter, cx - 22.0, 178.0 + breath * 0.35 + leg_drop, frame.leg_swing_left, is_left=True
         )
         self._draw_dangling_leg(
-            painter, cx + 22.0, 178.0 + breath * 0.35, frame.leg_swing_right, is_left=False
+            painter, cx + 22.0, 178.0 + breath * 0.35 + leg_drop, frame.leg_swing_right, is_left=False
         )
 
         # 4. Soft torso with breathing scale and warm chest bib
@@ -95,22 +108,33 @@ class CatPainter:
         # 5. Masculine signature collar + brass tag
         self._draw_collar(painter, cx, 128.0 + breath * 0.9)
 
-        # 6. Front paws resting neatly forward on the perch edge
-        self._draw_front_paw(painter, cx - 24.0, 179.0 + breath * 0.45, tilt=-4.0)
-        self._draw_front_paw(painter, cx + 24.0, 179.0 + breath * 0.45, tilt=4.0)
+        # 6. Front paws (droop slightly when held, reach slightly when falling)
+        paw_y = 179.0 + breath * 0.45 + frame.held_amount * 6.0 - frame.fall_amount * 5.0
+        paw_tilt = 4.0 + frame.held_amount * 14.0 - frame.fall_amount * 18.0
+        self._draw_front_paw(painter, cx - 24.0, paw_y, tilt=-paw_tilt)
+        self._draw_front_paw(painter, cx + 24.0, paw_y, tilt=paw_tilt)
 
         # 7. Head + ears + face (subtle bob following breathing)
-        head_y = 88.0 + breath * 1.15
+        head_y = 88.0 + breath * 1.15 - frame.held_amount * 3.0
         self._draw_head_group(painter, cx, head_y, frame, mood)
 
+        # 8. Spinning dizzy stars above head
+        if frame.dizzy_amount > 0.02:
+            self._draw_dizzy_stars(painter, cx, head_y - 54.0, frame.dizzy_phase, frame.dizzy_amount)
+
+        painter.restore()
         painter.restore()
 
-    def _draw_shadow(self, painter: QPainter, cx: float, y: float, breath: float) -> None:
+    def _draw_shadow(
+        self, painter: QPainter, cx: float, y: float, breath: float, alpha_scale: float = 1.0
+    ) -> None:
+        if alpha_scale <= 0.02:
+            return
         rx = 50.0 - breath * 0.8
         ry = 11.0
         grad = QRadialGradient(cx, y, rx)
-        grad.setColorAt(0.0, QColor(32, 22, 16, 78))
-        grad.setColorAt(0.6, QColor(32, 22, 16, 30))
+        grad.setColorAt(0.0, QColor(32, 22, 16, int(78 * alpha_scale)))
+        grad.setColorAt(0.6, QColor(32, 22, 16, int(30 * alpha_scale)))
         grad.setColorAt(1.0, QColor(32, 22, 16, 0))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(grad))
@@ -130,7 +154,6 @@ class CatPainter:
         path = QPainterPath(p0)
         path.cubicTo(p1, p2, p3)
 
-        # Subtle drop shadow behind tail
         painter.save()
         painter.translate(2.0, 4.0)
         shadow_pen = QPen(QColor(35, 18, 8, 42), 18.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
@@ -139,12 +162,10 @@ class CatPainter:
         painter.drawPath(path)
         painter.restore()
 
-        # Soft outline
         outline_pen = QPen(_OUTLINE, 18.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
         painter.setPen(outline_pen)
         painter.drawPath(path)
 
-        # Fur body gradient along tail
         grad = QLinearGradient(p0, p3)
         grad.setColorAt(0.0, _FUR_DEEP)
         grad.setColorAt(0.42, _FUR_MID)
@@ -154,7 +175,6 @@ class CatPainter:
         painter.setPen(tail_pen)
         painter.drawPath(path)
 
-        # Soft stripe bands across tail
         stripe_pen = QPen(QColor(145, 65, 22, 115), 5.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
         painter.setPen(stripe_pen)
         for t in (0.30, 0.52, 0.72):
@@ -178,7 +198,6 @@ class CatPainter:
         painter.translate(hip_x, hip_y)
         painter.rotate(swing_angle)
 
-        # Leg cylinder with soft 3D horizontal gradient
         leg_rect = QRectF(-11.0, -2.0, 22.0, 42.0)
         grad = QLinearGradient(-11.0, 0.0, 11.0, 0.0)
         if is_left:
@@ -194,7 +213,6 @@ class CatPainter:
         painter.setBrush(QBrush(grad))
         painter.drawRoundedRect(leg_rect, 11.0, 11.0)
 
-        # Fluffy cream paw at the bottom
         paw_rect = QRectF(-12.0, 28.0, 24.0, 17.0)
         paw_grad = QRadialGradient(-3.0, 32.0, 16.0)
         paw_grad.setColorAt(0.0, _CREAM_LIGHT)
@@ -203,11 +221,9 @@ class CatPainter:
         painter.setBrush(QBrush(paw_grad))
         painter.drawEllipse(paw_rect)
 
-        # Subtle toe lines
         painter.setPen(QPen(QColor(156, 116, 82, 140), 1.3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawLine(QPointF(-4.0, 37.5), QPointF(-4.0, 42.5))
         painter.drawLine(QPointF(4.0, 37.5), QPointF(4.0, 42.5))
-
         painter.restore()
 
     def _draw_body(
@@ -234,7 +250,6 @@ class CatPainter:
         painter.setBrush(QBrush(body_grad))
         painter.drawPath(body_path)
 
-        # Soft flank tabby stripes clipped inside the torso
         painter.save()
         painter.setClipPath(body_path)
         stripe_pen = QPen(QColor(150, 68, 24, 105), 5.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
@@ -245,7 +260,6 @@ class CatPainter:
         painter.drawArc(QRectF(24.0, 8.0, 34.0, 18.0), 130 * 16, 75 * 16)
         painter.restore()
 
-        # Soft cream chest bib / belly
         bib_grad = QRadialGradient(-5.0, -2.0, 34.0)
         bib_grad.setColorAt(0.0, _CREAM_LIGHT)
         bib_grad.setColorAt(0.75, _CREAM_MID)
@@ -254,13 +268,11 @@ class CatPainter:
         painter.setBrush(QBrush(bib_grad))
         painter.drawEllipse(QRectF(-23.0, -20.0, 46.0, 50.0))
 
-        # Subtle warm specular highlight on upper-left shoulder
         hl_grad = QRadialGradient(-18.0, -14.0, 20.0)
         hl_grad.setColorAt(0.0, QColor(255, 244, 224, 72))
         hl_grad.setColorAt(1.0, QColor(255, 244, 224, 0))
         painter.setBrush(QBrush(hl_grad))
         painter.drawEllipse(QRectF(-38.0, -30.0, 38.0, 32.0))
-
         painter.restore()
 
     def _draw_collar(self, painter: QPainter, cx: float, y: float) -> None:
@@ -274,7 +286,6 @@ class CatPainter:
         painter.setBrush(QBrush(collar_grad))
         painter.drawRoundedRect(collar_rect, 6.5, 6.5)
 
-        # Round brass tag with 3D sheen
         tag_rect = QRectF(cx - 7.5, y + 4.5, 15.0, 15.0)
         tag_grad = QRadialGradient(cx - 2.5, y + 9.0, 9.5)
         tag_grad.setColorAt(0.0, _GOLD_LIGHT)
@@ -284,7 +295,6 @@ class CatPainter:
         painter.setBrush(QBrush(tag_grad))
         painter.drawEllipse(tag_rect)
 
-        # Tiny specular glint on tag
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(255, 255, 240, 180))
         painter.drawEllipse(QRectF(cx - 3.8, y + 7.5, 3.8, 3.2))
@@ -317,12 +327,11 @@ class CatPainter:
         frame: AnimationFrame,
         mood: Mood,
     ) -> None:
-        # Ears and cheek tufts behind head contour
-        self._draw_ear(painter, cx - 34.0, cy - 30.0, is_left=True, twitch=frame.ear_twitch_left)
-        self._draw_ear(painter, cx + 34.0, cy - 30.0, is_left=False, twitch=frame.ear_twitch_right)
+        ear_perk = -frame.held_amount * 7.0 + frame.fall_amount * 6.0
+        self._draw_ear(painter, cx - 34.0, cy - 30.0, is_left=True, twitch=frame.ear_twitch_left + ear_perk)
+        self._draw_ear(painter, cx + 34.0, cy - 30.0, is_left=False, twitch=frame.ear_twitch_right - ear_perk)
         self._draw_cheek_tufts(painter, cx, cy + 4.0)
 
-        # Head base (slightly broad, cute plush cheeks)
         head_rect = QRectF(cx - 50.0, cy - 44.0, 100.0, 86.0)
         head_grad = QRadialGradient(cx - 16.0, cy - 22.0, 68.0)
         head_grad.setColorAt(0.0, _FUR_LIGHT)
@@ -334,10 +343,8 @@ class CatPainter:
         painter.setBrush(QBrush(head_grad))
         painter.drawEllipse(head_rect)
 
-        # Soft forehead tabby "M" stripes
         self._draw_forehead_stripes(painter, cx, cy - 28.0)
 
-        # Cream rounded muzzle pads
         muzzle_grad = QRadialGradient(cx - 4.0, cy + 12.0, 28.0)
         muzzle_grad.setColorAt(0.0, _CREAM_LIGHT)
         muzzle_grad.setColorAt(0.78, _CREAM_MID)
@@ -346,17 +353,11 @@ class CatPainter:
         painter.setBrush(QBrush(muzzle_grad))
         painter.drawEllipse(QRectF(cx - 24.0, cy + 3.0, 48.0, 32.0))
 
-        # Eyes (animated blink + warm teal iris + catchlights)
-        self._draw_eye(painter, cx - 21.0, cy - 3.0, frame.blink_amount, mood, is_left=True)
-        self._draw_eye(painter, cx + 21.0, cy - 3.0, frame.blink_amount, mood, is_left=False)
-
-        # Nose & friendly cute cat smile
-        self._draw_nose_and_mouth(painter, cx, cy + 11.0, mood)
-
-        # Crisp soft whiskers
+        self._draw_eye(painter, cx - 21.0, cy - 3.0, frame, mood, is_left=True)
+        self._draw_eye(painter, cx + 21.0, cy - 3.0, frame, mood, is_left=False)
+        self._draw_nose_and_mouth(painter, cx, cy + 11.0, frame, mood)
         self._draw_whiskers(painter, cx, cy + 13.0)
 
-        # Subtle top-left glossy rim highlight for soft 3D feel
         hl_grad = QRadialGradient(cx - 22.0, cy - 26.0, 24.0)
         hl_grad.setColorAt(0.0, QColor(255, 248, 232, 85))
         hl_grad.setColorAt(1.0, QColor(255, 248, 232, 0))
@@ -399,7 +400,6 @@ class CatPainter:
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(inner_grad))
         painter.drawPath(inner)
-
         painter.restore()
 
     def _draw_forehead_stripes(self, painter: QPainter, cx: float, y: float) -> None:
@@ -428,18 +428,37 @@ class CatPainter:
         painter: QPainter,
         x: float,
         y: float,
-        blink_amount: float,
+        frame: AnimationFrame,
         mood: Mood,
         is_left: bool,
     ) -> None:
         painter.save()
-        eye_w = 21.0
-        eye_h = 22.0
 
-        # Subtle eyelid close during blink
-        open_ratio = max(0.08, 1.0 - blink_amount)
-        if blink_amount >= 0.85:
-            # Cute closed curved eye line
+        # Dizzy spiral eyes when recovering from a hard landing/tumble
+        if frame.dizzy_amount > 0.45:
+            painter.setPen(QPen(QColor(58, 34, 18, 220), 2.1, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setBrush(QColor("#FFF9F2"))
+            painter.drawEllipse(QRectF(x - 10.0, y - 10.0, 20.0, 20.0))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            spiral = QPainterPath()
+            direction = 1.0 if is_left else -1.0
+            for step in range(28):
+                a = step * 0.45 * direction + frame.dizzy_phase * direction
+                r = 0.28 * step
+                pt = QPointF(x + math.cos(a) * r, y + math.sin(a) * r)
+                if step == 0:
+                    spiral.moveTo(pt)
+                else:
+                    spiral.lineTo(pt)
+            painter.drawPath(spiral)
+            painter.restore()
+            return
+
+        eye_w = 21.0 + frame.held_amount * 1.6 + frame.fall_amount * 1.4
+        eye_h = 22.0 + frame.held_amount * 1.8 + frame.fall_amount * 1.6
+        open_ratio = max(0.08, 1.0 - frame.blink_amount)
+
+        if frame.blink_amount >= 0.85:
             painter.setPen(QPen(QColor(64, 34, 18, 220), 2.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             arc_rect = QRectF(x - eye_w * 0.48, y - 3.0, eye_w * 0.96, 10.0)
@@ -447,13 +466,11 @@ class CatPainter:
             painter.restore()
             return
 
-        # Clip to current open eye ellipse
         clip_h = eye_h * open_ratio
         eye_rect = QRectF(x - eye_w * 0.5, y - clip_h * 0.5, eye_w, clip_h)
         clip_path = QPainterPath()
         clip_path.addEllipse(eye_rect)
 
-        # Eye socket shadow
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(115, 58, 28, 65))
         painter.drawEllipse(eye_rect.adjusted(-1.5, -1.5, 1.5, 1.5))
@@ -461,11 +478,9 @@ class CatPainter:
         painter.save()
         painter.setClipPath(clip_path)
 
-        # Soft sclera rim
         painter.setBrush(QColor("#FFF9F2"))
         painter.drawEllipse(eye_rect)
 
-        # Warm teal-emerald iris
         iris_rect = QRectF(x - 8.8, y - 9.2, 17.6, 18.4)
         iris_grad = QLinearGradient(x, y - 9.0, x, y + 9.0)
         iris_grad.setColorAt(0.0, _IRIS_BOTTOM)
@@ -474,11 +489,9 @@ class CatPainter:
         painter.setBrush(QBrush(iris_grad))
         painter.drawEllipse(iris_rect)
 
-        # Dark vertical-oval pupil
         painter.setBrush(_PUPIL)
         painter.drawEllipse(QRectF(x - 4.6, y - 6.8, 9.2, 13.6))
 
-        # Bright primary and secondary specular catchlights
         painter.setBrush(QColor(255, 255, 255, 240))
         painter.drawEllipse(QRectF(x - 4.8, y - 5.6, 5.2, 5.2))
         painter.setBrush(QColor(255, 255, 255, 170))
@@ -486,7 +499,6 @@ class CatPainter:
 
         painter.restore()
 
-        # Crisp upper lash/brow line for masculine expressive charm
         painter.setPen(QPen(QColor(58, 30, 14, 215), 2.1, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawArc(eye_rect.adjusted(0.0, -0.5, 0.0, 0.0), 15 * 16, 150 * 16)
@@ -502,11 +514,10 @@ class CatPainter:
         painter.restore()
 
     def _draw_nose_and_mouth(
-        self, painter: QPainter, cx: float, y: float, mood: Mood
+        self, painter: QPainter, cx: float, y: float, frame: AnimationFrame, mood: Mood
     ) -> None:
         painter.save()
 
-        # Rounded triangular nose with soft gradient
         nose = QPainterPath()
         nose.moveTo(cx - 5.8, y - 2.2)
         nose.quadTo(cx, y - 4.0, cx + 5.8, y - 2.2)
@@ -521,26 +532,30 @@ class CatPainter:
         painter.setBrush(QBrush(nose_grad))
         painter.drawPath(nose)
 
-        # Tiny specular dot on nose
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(255, 240, 235, 190))
         painter.drawEllipse(QRectF(cx - 2.6, y - 1.8, 3.0, 1.8))
 
-        # Expressive cat mouth
-        painter.setPen(QPen(QColor(86, 48, 28, 210), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        mouth = QPainterPath()
-        mouth.moveTo(cx, y + 4.6)
-        mouth.lineTo(cx, y + 7.4)
-        if mood == Mood.UPSET:
-            mouth.moveTo(cx - 9.0, y + 12.2)
-            mouth.quadTo(cx, y + 6.5, cx + 9.0, y + 12.2)
+        if frame.fall_amount > 0.55 or frame.dizzy_amount > 0.5:
+            # Cute surprised little 'o' mouth when tumbling/dizzy
+            painter.setPen(QPen(QColor(86, 48, 28, 210), 1.9))
+            painter.setBrush(QColor(156, 82, 74, 175))
+            painter.drawEllipse(QRectF(cx - 4.2, y + 6.5, 8.4, 7.6))
         else:
-            mouth.moveTo(cx, y + 7.4)
-            mouth.quadTo(cx - 5.2, y + 13.4, cx - 10.2, y + 8.6)
-            mouth.moveTo(cx, y + 7.4)
-            mouth.quadTo(cx + 5.2, y + 13.4, cx + 10.2, y + 8.6)
-        painter.drawPath(mouth)
+            painter.setPen(QPen(QColor(86, 48, 28, 210), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            mouth = QPainterPath()
+            mouth.moveTo(cx, y + 4.6)
+            mouth.lineTo(cx, y + 7.4)
+            if mood == Mood.UPSET:
+                mouth.moveTo(cx - 9.0, y + 12.2)
+                mouth.quadTo(cx, y + 6.5, cx + 9.0, y + 12.2)
+            else:
+                mouth.moveTo(cx, y + 7.4)
+                mouth.quadTo(cx - 5.2, y + 13.4, cx - 10.2, y + 8.6)
+                mouth.moveTo(cx, y + 7.4)
+                mouth.quadTo(cx + 5.2, y + 13.4, cx + 10.2, y + 8.6)
+            painter.drawPath(mouth)
 
         painter.restore()
 
@@ -552,4 +567,39 @@ class CatPainter:
             painter.drawLine(QPointF(cx + sign * 21.0, y + 1.0), QPointF(cx + sign * 44.0, y - 3.5))
             painter.drawLine(QPointF(cx + sign * 22.0, y + 5.0), QPointF(cx + sign * 46.0, y + 5.0))
             painter.drawLine(QPointF(cx + sign * 20.0, y + 9.0), QPointF(cx + sign * 41.0, y + 12.5))
+        painter.restore()
+
+    def _draw_dizzy_stars(
+        self, painter: QPainter, cx: float, y: float, phase: float, amount: float
+    ) -> None:
+        painter.save()
+        alpha = int(255 * max(0.0, min(1.0, amount)))
+
+        # Subtle golden orbit halo
+        painter.setPen(QPen(QColor(235, 185, 65, int(alpha * 0.45)), 1.5, Qt.PenStyle.DashLine))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(QRectF(cx - 34.0, y - 9.0, 68.0, 18.0))
+
+        for i in range(3):
+            angle = phase + i * (2.0 * math.pi / 3.0)
+            sx = cx + math.cos(angle) * 34.0
+            sy = y + math.sin(angle) * 9.0
+            depth = 0.72 + 0.28 * (math.sin(angle) + 1.0) * 0.5
+            r = 7.5 * depth
+
+            star = QPainterPath()
+            for k in range(8):
+                a = k * (math.pi / 4.0) - math.pi * 0.5
+                rad = r if k % 2 == 0 else r * 0.42
+                pt = QPointF(sx + math.cos(a) * rad, sy + math.sin(a) * rad)
+                if k == 0:
+                    star.moveTo(pt)
+                else:
+                    star.lineTo(pt)
+            star.closeSubpath()
+
+            painter.setPen(QPen(QColor(168, 108, 18, alpha), 1.0))
+            painter.setBrush(QColor(255, 224, 102, alpha))
+            painter.drawPath(star)
+
         painter.restore()
