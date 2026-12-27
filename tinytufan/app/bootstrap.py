@@ -38,6 +38,7 @@ from tinytufan.pet.dialogue import (
     pick_mood_line,
     select_display_text,
 )
+from tinytufan.pet.edge_climb import EdgeClimber
 from tinytufan.pet.moods import Mood, MoodEngine
 from tinytufan.pet.occasions import greeting_mood_hint, pick_startup_greeting
 from tinytufan.pet.physics import pick_screen_for_point
@@ -107,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
     scheduler = FeatureScheduler(settings=settings, clock=time.monotonic)
     mood_engine = MoodEngine(clock=time.monotonic, is_upset=settings.is_upset)
     walker = WindowWalker()
+    climber = EdgeClimber()
     catch_game = CatchMeGame(target_catches=5)
     rng = random.Random()
 
@@ -117,6 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     window.set_skin(settings.skin)
     window.set_outfit(settings.outfit)
     window.set_window_walking(settings.window_walking_enabled)
+    window.set_edge_climb(settings.edge_climb_enabled)
     # Restore last saved position (clamped safely to active monitors).
     if settings.last_x >= 0 and settings.last_y >= 0:
         window.physics.x = float(settings.last_x)
@@ -260,14 +263,38 @@ def main(argv: list[str] | None = None) -> int:
         show_next_reminder()
 
     def walk_tick() -> None:
-        if not settings.window_walking_enabled or catch_game.active:
+        if catch_game.active or window.physics.state != PetState.PERCHED:
             walker.detach()
-            return
-        if window.physics.state != PetState.PERCHED:
-            walker.detach()
+            climber.detach()
+            window.set_climb_tilt(0.0)
             return
         scr = current_screen()
         if scr is None:
+            return
+        if settings.edge_climb_enabled:
+            climb = climber.step(
+                0.05,
+                window.physics.x,
+                window.physics.y,
+                float(window.width()),
+                float(window.height()),
+                window.physics.foot_padding,
+                scr,
+            )
+            if climb.active:
+                walker.detach()
+                window.physics.x = climb.x
+                window.physics.y = climb.y
+                window.set_climb_tilt(climb.tilt_deg)
+                window.move(int(round(climb.x)), int(round(climb.y)))
+                return
+            window.set_climb_tilt(0.0)
+        else:
+            climber.detach()
+            window.set_climb_tilt(0.0)
+
+        if not settings.window_walking_enabled:
+            walker.detach()
             return
         windows = list_visible_window_tops(ignore_hwnd=int(window.winId()))
         res = walker.step(
@@ -426,6 +453,14 @@ def main(argv: list[str] | None = None) -> int:
         if not settings.window_walking_enabled:
             walker.detach()
 
+    def set_edge_climb(enabled: bool) -> None:
+        settings.edge_climb_enabled = bool(enabled)
+        storage.save_settings(settings)
+        window.set_edge_climb(settings.edge_climb_enabled)
+        if not settings.edge_climb_enabled:
+            climber.detach()
+            window.set_climb_tilt(0.0)
+
     def set_skin(skin_id: str) -> None:
         settings.skin = skin_id
         storage.save_settings(settings)
@@ -464,6 +499,10 @@ def main(argv: list[str] | None = None) -> int:
             window.set_window_walking(updated.window_walking_enabled)
             if not updated.window_walking_enabled:
                 walker.detach()
+            window.set_edge_climb(updated.edge_climb_enabled)
+            if not updated.edge_climb_enabled:
+                climber.detach()
+                window.set_climb_tilt(0.0)
             scheduler.update_settings(updated)
             voice.update_settings(_to_voice_settings(updated))
             if updated.start_with_windows != old_autostart:
@@ -585,6 +624,7 @@ def main(argv: list[str] | None = None) -> int:
     window.mute_toggled.connect(set_muted)
     window.click_through_toggled.connect(set_click_through)
     window.window_walking_toggled.connect(set_window_walking)
+    window.edge_climb_toggled.connect(set_edge_climb)
     window.skin_selected.connect(set_skin)
     window.outfit_selected.connect(set_outfit)
     window.feed_requested.connect(on_feed)
