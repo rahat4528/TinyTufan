@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -24,7 +24,9 @@ class SnoozeDialog(QDialog):
     def __init__(self, reminder_text: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Reminder")
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
         self.setFixedWidth(340)
+        self._acted = False
         self.setStyleSheet(
             "QDialog { background: #FFF8EE; color: #3B2416; }"
             "QPushButton { background: #E58A3E; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 10px; font-weight: 600; }"
@@ -52,9 +54,20 @@ class SnoozeDialog(QDialog):
         layout.addWidget(done_btn)
 
     def _snooze(self, minutes: int) -> None:
+        self._acted = True
         self.snoozed.emit(minutes)
         self.accept()
 
     def _done(self) -> None:
+        self._acted = True
         self.completed.emit()
         self.accept()
+
+    @property
+    def acted(self) -> bool:
+        return self._acted
+
+    def show_on_top(self) -> None:
+        self.show()
+        self.raise_()
+        self.activateWindow()

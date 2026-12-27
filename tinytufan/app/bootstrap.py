@@ -8,11 +8,11 @@ import time
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from tinytufan import __app_name__
 from tinytufan.app.autostart import set_start_with_windows
-from tinytufan.app.logging_setup import configure_logging
+from tinytufan.app.logging_setup import install_crash_hooks
 from tinytufan.app.single_instance import SingleInstanceGuard
 from tinytufan.features.scheduler import FeatureScheduler
 from tinytufan.games.logic import CatchMeGame, dodge_position
@@ -69,13 +69,13 @@ def _to_voice_settings(s: AppSettings) -> VoiceSettings:
 
 
 class _NoticeBridge(QObject):
-    """Safely marshals background voice error notices onto the Qt UI thread."""
+    """Safely marshals background voice notices and crash alerts onto the Qt UI thread."""
 
     voice_notice = Signal(str, str)
+    crash_notice = Signal(str, str)
 
 
 def main(argv: list[str] | None = None) -> int:
-    configure_logging()
     app = QApplication(argv if argv is not None else sys.argv)
     app.setApplicationName(__app_name__)
     app.setQuitOnLastWindowClosed(False)
@@ -85,6 +85,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     notice_bridge = _NoticeBridge(app)
+    notice_bridge.crash_notice.connect(
+        lambda summary, log_file: QMessageBox.critical(
+            None,
+            "TinyTufan Error",
+            f"Something went wrong:\n{summary}\n\nDetails were logged to:\n{log_file}",
+        )
+    )
+    install_crash_hooks(
+        on_error=lambda summary, path: notice_bridge.crash_notice.emit(summary, str(path))
+    )
     storage = Storage()
     settings = storage.load_settings()
     voice = VoiceEngine(
@@ -105,6 +115,13 @@ def main(argv: list[str] | None = None) -> int:
     window.set_window_walking(settings.window_walking_enabled)
     bubble = SpeechBubble()
     tray = TrayController(parent=app)
+    if scheduler.restore_focus_state(settings.focus_phase_saved, settings.focus_end_iso):
+        window.set_focus_active(scheduler.focus_phase == "focus")
+        tray.set_focus_active(True)
+    elif settings.focus_phase_saved or settings.focus_end_iso:
+        settings.focus_phase_saved = ""
+        settings.focus_end_iso = ""
+        storage.save_settings(settings)
     if settings.click_through:
         window.set_click_through(True)
         tray.set_click_through(True)
@@ -140,18 +157,26 @@ def main(argv: list[str] | None = None) -> int:
         y = rng.uniform(scr.top + 20.0, max(scr.top + 20.0, scr.bottom - window.height() - 20.0))
         window.hop_to(x, y)
 
+    def persist_focus_state() -> None:
+        phase, end_iso = scheduler.export_focus_state()
+        settings.focus_phase_saved = phase
+        settings.focus_end_iso = end_iso
+        storage.save_settings(settings)
+
     def stop_catch() -> None:
         catch_game.stop()
         catch_timer.stop()
+        window.set_catch_active(False)
 
     def catch_tick() -> None:
         if not catch_game.active:
             catch_timer.stop()
+            window.set_catch_active(False)
             return
         result = catch_game.tick(0.1)
         dlg = open_dialogs.get("catch")
         if result == "lost":
-            catch_timer.stop()
+            stop_catch()
             if isinstance(dlg, CatchMeDialog):
                 dlg.refresh_status()
             say(BilingualLine("Time's up! I escaped this round.", "সময় শেষ! এই রাউন্ডে আমি বেঁচে গেলাম।"))
@@ -186,15 +211,43 @@ def main(argv: list[str] | None = None) -> int:
         else:
             storage.mark_reminder_completed(reminder.id)
 
-    def prompt_reminder(reminder: Reminder) -> None:
+    reminder_queue: list[Reminder] = []
+    active_reminder_dlg: dict[str, SnoozeDialog | None] = {"dlg": None}
+
+    def show_next_reminder() -> None:
+        if active_reminder_dlg["dlg"] is not None or not reminder_queue:
+            return
+        reminder = reminder_queue.pop(0)
         say(BilingualLine(f"Reminder: {reminder.text}", f"মনে করিয়ে দিচ্ছি: {reminder.text}"))
-        # Advance/complete immediately only if user clicks Done; snooze pushes forward cleanly.
         dlg = SnoozeDialog(reminder.text, window)
-        dlg.snoozed.connect(lambda mins, rid=reminder.id: storage.snooze_reminder(rid, mins))
-        dlg.completed.connect(lambda r=reminder: advance_or_complete(r))
-        # Temporarily bump forward if dialog dismissed so it doesn't spam every 5 seconds.
+        active_reminder_dlg["dlg"] = dlg
+
+        def on_snoozed(mins: int, rid: int = reminder.id) -> None:
+            storage.snooze_reminder(rid, mins)
+            say(BilingualLine(f"Snoozed for {mins} min.", f"{mins} মিনিটের জন্য স্নুজ করা হলো।"), duration_ms=3500)
+
+        def on_done(r: Reminder = reminder) -> None:
+            advance_or_complete(r)
+
+        def on_finished(_result: int, r: Reminder = reminder, d: SnoozeDialog = dlg) -> None:
+            if not d.acted:
+                storage.snooze_reminder(r.id, 10)
+                say(BilingualLine("Dismissed — snoozed for 10 min.", "বন্ধ করা হলো — ১০ মিনিট পর আবার মনে করাবো।"), duration_ms=4000)
+            active_reminder_dlg["dlg"] = None
+            QTimer.singleShot(250, show_next_reminder)
+
+        dlg.snoozed.connect(on_snoozed)
+        dlg.completed.connect(on_done)
+        dlg.finished.connect(on_finished)
+        dlg.show_on_top()
+
+    def prompt_reminder(reminder: Reminder) -> None:
+        if reminder.id in {r.id for r in reminder_queue}:
+            return
+        # Temporarily hold off duplicate polling while dialog is open.
         storage.snooze_reminder(reminder.id, 10)
-        dlg.show()
+        reminder_queue.append(reminder)
+        show_next_reminder()
 
     def walk_tick() -> None:
         if not settings.window_walking_enabled or catch_game.active:
@@ -264,6 +317,7 @@ def main(argv: list[str] | None = None) -> int:
                     return
                 catch_game.start()
                 catch_timer.start()
+                window.set_catch_active(True)
                 mood_engine.trigger_excited()
                 hop_random()
                 say(BilingualLine("Try to catch me!", "আমাকে ধরার চেষ্টা করো!"))
@@ -317,7 +371,7 @@ def main(argv: list[str] | None = None) -> int:
         won = catch_game.record_catch()
         dlg = open_dialogs.get("catch")
         if won:
-            catch_timer.stop()
+            stop_catch()
             mood_engine.trigger_happy()
             if isinstance(dlg, CatchMeDialog):
                 dlg.refresh_status("You caught me! Great reflexes!")
@@ -338,11 +392,13 @@ def main(argv: list[str] | None = None) -> int:
     def toggle_focus() -> None:
         if scheduler.focus_phase is None:
             scheduler.start_focus()
+            persist_focus_state()
             window.set_focus_active(True)
             tray.set_focus_active(True)
             say(pick_line(FOCUS_START_LINES, rng))
         else:
             scheduler.stop_focus()
+            persist_focus_state()
             window.set_focus_active(False)
             tray.set_focus_active(False)
             say(BilingualLine("Focus timer stopped.", "ফোকাস টাইমার বন্ধ করা হলো।"))
@@ -441,6 +497,7 @@ def main(argv: list[str] | None = None) -> int:
                 except ValueError:
                     mins = settings.focus_minutes
                 storage.record_focus_session(mins)
+                persist_focus_state()
                 stats_dlg = open_dialogs.get("stats")
                 if isinstance(stats_dlg, StatsDialog) and stats_dlg.isVisible():
                     stats_dlg.refresh()
@@ -448,6 +505,7 @@ def main(argv: list[str] | None = None) -> int:
                 mood_engine.trigger_happy()
                 say(pick_line(FOCUS_BREAK_LINES, rng))
             elif ev.kind == "break_done":
+                persist_focus_state()
                 window.set_focus_active(False)
                 tray.set_focus_active(False)
                 say(BilingualLine("Break is over! Ready for another round?", "বিরতি শেষ! আবার শুরু করবে নাকি?"))
@@ -546,17 +604,8 @@ def main(argv: list[str] | None = None) -> int:
             return
         missed = storage.list_missed_reminders()
         if missed:
-            titles = ", ".join(r.text for r in missed[:3])
-            extra = f" (+{len(missed) - 3} more)" if len(missed) > 3 else ""
-            say(
-                BilingualLine(
-                    f"Welcome back! Missed reminders: {titles}{extra}",
-                    f"ফিরে এসেছো! মিস হওয়া রিমাইন্ডার আছে: {len(missed)}টি।",
-                ),
-                duration_ms=8000,
-            )
             for r in missed:
-                advance_or_complete(r)
+                prompt_reminder(r)
         elif mood_engine.is_upset:
             say(pick_line(UPSET_LINES, rng))
         else:
