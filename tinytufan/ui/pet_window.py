@@ -13,6 +13,7 @@ from tinytufan.pet.animation import CatAnimator
 from tinytufan.pet.cat_painter import CANVAS_HEIGHT, CANVAS_WIDTH, CatPainter
 from tinytufan.pet.moods import ALL_MOODS, Mood, MoodEngine
 from tinytufan.pet.physics import PetPhysics, ScreenRect
+from tinytufan.pet.skins import SKINS
 from tinytufan.pet.states import PetState
 
 
@@ -347,6 +348,22 @@ class PetWindow(QWidget):
             act.triggered.connect(lambda _=False, k=key: self.game_requested.emit(k))
             games_menu.addAction(act)
 
+        feed_action = QAction("Feed treat", menu)
+        feed_action.triggered.connect(self.feed_requested.emit)
+        menu.addAction(feed_action)
+
+        pet_action = QAction("Pet Tufan", menu)
+        pet_action.triggered.connect(self.pet_requested.emit)
+        menu.addAction(pet_action)
+
+        skins_menu = menu.addMenu("Skins")
+        for skin_id, skin in SKINS.items():
+            act = QAction(skin.name, skins_menu)
+            act.setCheckable(True)
+            act.setChecked(self._skin == skin_id)
+            act.triggered.connect(lambda _=False, s=skin_id: self.skin_selected.emit(s))
+            skins_menu.addAction(act)
+
         moods_menu = menu.addMenu("Moods")
         for mood in ALL_MOODS:
             act = QAction(mood.value.capitalize(), moods_menu)
@@ -397,6 +414,12 @@ class PetWindow(QWidget):
         ct_action.setChecked(self._click_through)
         ct_action.toggled.connect(self.click_through_toggled.emit)
         menu.addAction(ct_action)
+
+        walk_action = QAction("Walk on window tops", menu)
+        walk_action.setCheckable(True)
+        walk_action.setChecked(self._window_walking)
+        walk_action.toggled.connect(self.window_walking_toggled.emit)
+        menu.addAction(walk_action)
 
         menu.addSeparator()
 

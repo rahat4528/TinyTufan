@@ -17,16 +17,22 @@ from tinytufan.app.single_instance import SingleInstanceGuard
 from tinytufan.features.scheduler import FeatureScheduler
 from tinytufan.games.logic import CatchMeGame, dodge_position
 from tinytufan.monitors.system import read_active_process_name, read_battery_status
+from tinytufan.monitors.window_tops import WindowWalker, list_visible_window_tops
 from tinytufan.pet.dialogue import (
     BATTERY_FULL_LINES,
     BATTERY_LOW_LINES,
+    EYE_BREAK_LINES,
+    FEED_LINES,
     FOCUS_BREAK_LINES,
     FOCUS_START_LINES,
     FORGIVEN_LINES,
     GREETING_LINES,
+    PET_LINES,
+    POSTURE_BREAK_LINES,
     UPSET_GAME_REFUSAL_LINES,
     UPSET_LINES,
     WATER_LINES,
+    WINDOW_FALL_LINES,
     BilingualLine,
     pick_app_comment,
     pick_line,
@@ -35,12 +41,16 @@ from tinytufan.pet.dialogue import (
 )
 from tinytufan.pet.moods import Mood, MoodEngine
 from tinytufan.pet.physics import pick_screen_for_point
-from tinytufan.storage.database import AppSettings, Storage
+from tinytufan.pet.states import PetState
+from tinytufan.storage.database import AppSettings, Reminder, Storage
 from tinytufan.ui.apology_dialog import ApologyDialog
 from tinytufan.ui.game_panels import CatchMeDialog, GuessNumberDialog, RpsDialog
 from tinytufan.ui.pet_window import PetWindow, collect_screen_rects
 from tinytufan.ui.settings_window import SettingsWindow
+from tinytufan.ui.snooze_dialog import SnoozeDialog
 from tinytufan.ui.speech_bubble import SpeechBubble
+from tinytufan.ui.stats_dialog import StatsDialog
+from tinytufan.ui.todo_dialog import TodoDialog
 from tinytufan.ui.tray import TrayController
 from tinytufan.voice.base import VoiceSettings
 from tinytufan.voice.engine import VoiceEngine
@@ -83,14 +93,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     scheduler = FeatureScheduler(settings=settings, clock=time.monotonic)
     mood_engine = MoodEngine(clock=time.monotonic, is_upset=settings.is_upset)
+    walker = WindowWalker()
     catch_game = CatchMeGame(target_catches=5)
     rng = random.Random()
 
     window = PetWindow(mood_engine=mood_engine)
     window.set_language(settings.language)
     window.set_muted(settings.voice_muted)
+    window.set_scale_percent(settings.pet_scale)
+    window.set_skin(settings.skin)
+    window.set_window_walking(settings.window_walking_enabled)
     bubble = SpeechBubble()
     tray = TrayController(parent=app)
+    if settings.click_through:
+        window.set_click_through(True)
+        tray.set_click_through(True)
 
     open_dialogs: dict[str, QDialog] = {}
 
@@ -161,20 +178,73 @@ def main(argv: list[str] | None = None) -> int:
     catch_timer.setInterval(100)
     catch_timer.timeout.connect(catch_tick)
 
-    def open_game(kind: str) -> None:
-        # While upset, Tufan refuses games (but still delivers alerts).
-        if not mood_engine.can_play_games:
-            say(pick_line(UPSET_GAME_REFUSAL_LINES, rng))
-            return
+    def advance_or_complete(reminder: Reminder) -> None:
+        if reminder.recurrence == "daily":
+            storage.advance_daily_reminder(reminder.id)
+        elif reminder.recurrence == "weekly":
+            storage.advance_weekly_reminder(reminder.id)
+        else:
+            storage.mark_reminder_completed(reminder.id)
 
-        mood_engine.record_interaction()
-        existing = open_dialogs.get(kind)
+    def prompt_reminder(reminder: Reminder) -> None:
+        say(BilingualLine(f"Reminder: {reminder.text}", f"মনে করিয়ে দিচ্ছি: {reminder.text}"))
+        # Advance/complete immediately only if user clicks Done; snooze pushes forward cleanly.
+        dlg = SnoozeDialog(reminder.text, window)
+        dlg.snoozed.connect(lambda mins, rid=reminder.id: storage.snooze_reminder(rid, mins))
+        dlg.completed.connect(lambda r=reminder: advance_or_complete(r))
+        # Temporarily bump forward if dialog dismissed so it doesn't spam every 5 seconds.
+        storage.snooze_reminder(reminder.id, 10)
+        dlg.show()
+
+    def walk_tick() -> None:
+        if not settings.window_walking_enabled or catch_game.active:
+            walker.detach()
+            return
+        if window.physics.state != PetState.PERCHED:
+            walker.detach()
+            return
+        scr = current_screen()
+        if scr is None:
+            return
+        windows = list_visible_window_tops(ignore_hwnd=int(window.winId()))
+        res = walker.step(
+            0.05,
+            window.physics.x,
+            window.physics.y,
+            float(window.width()),
+            float(window.height()),
+            window.physics.foot_padding,
+            windows,
+            scr,
+        )
+        if res.event == "lost_window":
+            window.physics.drop_to_taskbar()
+            say(pick_line(WINDOW_FALL_LINES, rng))
+        elif res.active:
+            window.physics.x = res.x
+            window.physics.y = res.y
+            window.move(int(round(res.x)), int(round(res.y)))
+
+    walk_timer = QTimer(app)
+    walk_timer.setInterval(50)
+    walk_timer.timeout.connect(walk_tick)
+
+    def _raise_if_open(key: str) -> bool:
+        existing = open_dialogs.get(key)
         if existing is not None and existing.isVisible():
             existing.show()
             existing.raise_()
             existing.activateWindow()
-            return
+            return True
+        return False
 
+    def open_game(kind: str) -> None:
+        if not mood_engine.can_play_games:
+            say(pick_line(UPSET_GAME_REFUSAL_LINES, rng))
+            return
+        mood_engine.record_interaction()
+        if _raise_if_open(kind):
+            return
         if kind == "rps":
             dlg = RpsDialog(window)
             dlg.message_emitted.connect(lambda en, bn: say(BilingualLine(en, bn)))
@@ -204,6 +274,42 @@ def main(argv: list[str] | None = None) -> int:
             open_dialogs["catch"] = dlg
             dlg.show()
 
+    def open_todo() -> None:
+        if _raise_if_open("todo"):
+            return
+        dlg = TodoDialog(storage, settings.todo_nudges_enabled, window)
+
+        def on_nudge(enabled: bool) -> None:
+            settings.todo_nudges_enabled = bool(enabled)
+            storage.save_settings(settings)
+            scheduler.update_settings(settings)
+
+        dlg.nudges_toggled.connect(on_nudge)
+        open_dialogs["todo"] = dlg
+        dlg.show()
+
+    def open_stats() -> None:
+        if _raise_if_open("stats"):
+            dlg = open_dialogs["stats"]
+            if isinstance(dlg, StatsDialog):
+                dlg.refresh()
+            return
+        dlg = StatsDialog(storage, window)
+        open_dialogs["stats"] = dlg
+        dlg.show()
+
+    def on_feed() -> None:
+        mood_engine.record_interaction()
+        window.animator.trigger_feed()
+        mood_engine.trigger_happy()
+        say(pick_line(FEED_LINES, rng))
+
+    def on_pet() -> None:
+        mood_engine.record_interaction()
+        window.animator.trigger_pet()
+        mood_engine.trigger_happy()
+        say(pick_line(PET_LINES, rng))
+
     def on_pet_clicked() -> None:
         mood_engine.record_interaction()
         if not catch_game.active:
@@ -223,10 +329,7 @@ def main(argv: list[str] | None = None) -> int:
 
     def on_mood_selected(mood: Mood) -> None:
         mood_engine.force_mood(mood)
-        if mood == Mood.UPSET:
-            persist_upset(True)
-        else:
-            persist_upset(False)
+        persist_upset(mood == Mood.UPSET)
         window.physics.mood = mood
         window.animator.mood = mood
         window.update()
@@ -243,6 +346,24 @@ def main(argv: list[str] | None = None) -> int:
             window.set_focus_active(False)
             tray.set_focus_active(False)
             say(BilingualLine("Focus timer stopped.", "ফোকাস টাইমার বন্ধ করা হলো।"))
+
+    def set_click_through(enabled: bool) -> None:
+        settings.click_through = bool(enabled)
+        storage.save_settings(settings)
+        window.set_click_through(settings.click_through)
+        tray.set_click_through(settings.click_through)
+
+    def set_window_walking(enabled: bool) -> None:
+        settings.window_walking_enabled = bool(enabled)
+        storage.save_settings(settings)
+        window.set_window_walking(settings.window_walking_enabled)
+        if not settings.window_walking_enabled:
+            walker.detach()
+
+    def set_skin(skin_id: str) -> None:
+        settings.skin = skin_id
+        storage.save_settings(settings)
+        window.set_skin(skin_id)
 
     def open_settings(reminders_tab: bool = False) -> None:
         existing = open_dialogs.get("settings")
@@ -264,6 +385,13 @@ def main(argv: list[str] | None = None) -> int:
             storage.save_settings(settings)
             window.set_language(updated.language)
             window.set_muted(updated.voice_muted)
+            window.set_scale_percent(updated.pet_scale)
+            window.set_skin(updated.skin)
+            window.set_click_through(updated.click_through)
+            tray.set_click_through(updated.click_through)
+            window.set_window_walking(updated.window_walking_enabled)
+            if not updated.window_walking_enabled:
+                walker.detach()
             scheduler.update_settings(updated)
             voice.update_settings(_to_voice_settings(updated))
             if updated.start_with_windows != old_autostart:
@@ -296,12 +424,26 @@ def main(argv: list[str] | None = None) -> int:
         battery = read_battery_status()
         proc = read_active_process_name()
         reminders = storage.list_reminders(include_completed=False)
-        events = scheduler.poll(battery=battery, active_process=proc, reminders=reminders)
+        open_todos = len(storage.list_todos(include_completed=False))
+        events = scheduler.poll(
+            battery=battery,
+            active_process=proc,
+            reminders=reminders,
+            open_todo_count=open_todos,
+        )
         for ev in events:
             if ev.kind == "wake":
                 window.physics.set_screens(collect_screen_rects())
                 window.move(int(round(window.physics.x)), int(round(window.physics.y)))
             elif ev.kind == "focus_done":
+                try:
+                    mins = int(ev.detail)
+                except ValueError:
+                    mins = settings.focus_minutes
+                storage.record_focus_session(mins)
+                stats_dlg = open_dialogs.get("stats")
+                if isinstance(stats_dlg, StatsDialog) and stats_dlg.isVisible():
+                    stats_dlg.refresh()
                 mood_engine.set_focus_active(False)
                 mood_engine.trigger_happy()
                 say(pick_line(FOCUS_BREAK_LINES, rng))
@@ -311,6 +453,17 @@ def main(argv: list[str] | None = None) -> int:
                 say(BilingualLine("Break is over! Ready for another round?", "বিরতি শেষ! আবার শুরু করবে নাকি?"))
             elif ev.kind == "water":
                 say(pick_line(WATER_LINES, rng))
+            elif ev.kind == "eye_break":
+                say(pick_line(EYE_BREAK_LINES, rng))
+            elif ev.kind == "posture_break":
+                say(pick_line(POSTURE_BREAK_LINES, rng))
+            elif ev.kind == "todo_nudge":
+                say(
+                    BilingualLine(
+                        f"Gentle nudge: you have {ev.detail} open task(s).",
+                        f"ছোট্ট মনে করিয়ে দেওয়া: তোমার {ev.detail}টি কাজ বাকি আছে।",
+                    )
+                )
             elif ev.kind == "battery_low":
                 say(pick_line(BATTERY_LOW_LINES, rng))
             elif ev.kind == "battery_full":
@@ -318,13 +471,10 @@ def main(argv: list[str] | None = None) -> int:
             elif ev.kind == "app_comment":
                 blocked = (ev.detail, ev.detail.removesuffix(".exe")) if ev.detail else ()
                 say(pick_app_comment(ev.detail, rng), blocked_terms=blocked)
-            elif ev.kind == "reminder":
-                say(BilingualLine(f"Reminder: {ev.detail}", f"মনে করিয়ে দিচ্ছি: {ev.detail}"))
-                if ev.reminder_id is not None:
-                    if ev.recurrence == "daily":
-                        storage.advance_daily_reminder(ev.reminder_id)
-                    else:
-                        storage.mark_reminder_completed(ev.reminder_id)
+            elif ev.kind == "reminder" and ev.reminder_id is not None:
+                rem = next((r for r in reminders if r.id == ev.reminder_id), None)
+                if rem is not None:
+                    prompt_reminder(rem)
 
     monitor_timer.timeout.connect(poll_monitors)
 
@@ -334,15 +484,25 @@ def main(argv: list[str] | None = None) -> int:
     )
     guard.activation_requested.connect(window.bring_to_front)
     tray.show_requested.connect(window.bring_to_front)
+    tray.click_through_toggled.connect(set_click_through)
+    tray.todo_requested.connect(open_todo)
+    tray.stats_requested.connect(open_stats)
     tray.settings_requested.connect(open_settings)
     tray.focus_toggle_requested.connect(toggle_focus)
     tray.game_requested.connect(open_game)
 
     window.reminders_requested.connect(lambda: open_settings(reminders_tab=True))
+    window.todo_requested.connect(open_todo)
+    window.stats_requested.connect(open_stats)
     window.settings_requested.connect(lambda: open_settings(reminders_tab=False))
     window.focus_toggle_requested.connect(toggle_focus)
     window.language_selected.connect(set_language)
     window.mute_toggled.connect(set_muted)
+    window.click_through_toggled.connect(set_click_through)
+    window.window_walking_toggled.connect(set_window_walking)
+    window.skin_selected.connect(set_skin)
+    window.feed_requested.connect(on_feed)
+    window.pet_requested.connect(on_pet)
     window.hide_requested.connect(lambda: (stop_catch(), bubble.hide(), window.hide()))
     window.game_requested.connect(open_game)
     window.mood_selected.connect(on_mood_selected)
@@ -354,6 +514,7 @@ def main(argv: list[str] | None = None) -> int:
     def quit_app() -> None:
         monitor_timer.stop()
         catch_timer.stop()
+        walk_timer.stop()
         window.stop_animation()
         bubble.hide()
         tray.hide()
@@ -371,6 +532,7 @@ def main(argv: list[str] | None = None) -> int:
     window.show()
     window.start_animation()
     monitor_timer.start()
+    walk_timer.start()
 
     def announce_startup() -> None:
         if storage.recovered_from_corruption:
@@ -394,10 +556,7 @@ def main(argv: list[str] | None = None) -> int:
                 duration_ms=8000,
             )
             for r in missed:
-                if r.recurrence == "daily":
-                    storage.advance_daily_reminder(r.id)
-                else:
-                    storage.mark_reminder_completed(r.id)
+                advance_or_complete(r)
         elif mood_engine.is_upset:
             say(pick_line(UPSET_LINES, rng))
         else:

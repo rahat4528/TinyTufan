@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from tinytufan.pet.skins import SKINS
 from tinytufan.storage.database import WEEKDAY_NAMES, AppSettings, Storage, parse_weekly_days
 from tinytufan.ui.speech_bubble import choose_bilingual_font
 
@@ -121,6 +122,25 @@ class SettingsWindow(QDialog):
         self._azure_region = QLineEdit(tab)
         self._azure_region.setPlaceholderText("e.g. southeastasia")
         form.addRow("Azure Region:", self._azure_region)
+
+        self._size_slider = QSlider(Qt.Orientation.Horizontal, tab)
+        self._size_slider.setRange(60, 180)
+        self._size_label = QLabel("100%", tab)
+        self._size_slider.valueChanged.connect(lambda v: self._size_label.setText(f"{v}%"))
+        size_row = QHBoxLayout()
+        size_row.addWidget(self._size_slider)
+        size_row.addWidget(self._size_label)
+        form.addRow("Size:", size_row)
+
+        self._skin = QComboBox(tab)
+        for skin_id, skin in SKINS.items():
+            self._skin.addItem(skin.name, skin_id)
+        form.addRow("Skin:", self._skin)
+
+        self._click_through = QCheckBox("Click-through mode (turn off anytime from tray)", tab)
+        self._window_walking = QCheckBox("Walk on window tops (geometry only, no titles)", tab)
+        form.addRow(self._click_through)
+        form.addRow(self._window_walking)
 
         self._start_with_win = QCheckBox("Start TinyTufan with Windows", tab)
         form.addRow(self._start_with_win)
@@ -246,6 +266,11 @@ class SettingsWindow(QDialog):
         self._bn_voice.setChecked(s.bangla_voice_enabled)
         self._azure_key.setText(s.azure_speech_key)
         self._azure_region.setText(s.azure_speech_region)
+        self._size_slider.setValue(max(60, min(180, s.pet_scale)))
+        skin_idx = self._skin.findData(s.skin)
+        self._skin.setCurrentIndex(max(0, skin_idx))
+        self._click_through.setChecked(s.click_through)
+        self._window_walking.setChecked(s.window_walking_enabled)
         self._start_with_win.setChecked(s.start_with_windows)
 
         self._focus_min.setValue(s.focus_minutes)
@@ -276,6 +301,10 @@ class SettingsWindow(QDialog):
             bangla_voice_enabled=self._bn_voice.isChecked(),
             azure_speech_key=self._azure_key.text().strip(),
             azure_speech_region=self._azure_region.text().strip().lower(),
+            pet_scale=self._size_slider.value(),
+            skin=str(self._skin.currentData()),
+            click_through=self._click_through.isChecked(),
+            window_walking_enabled=self._window_walking.isChecked(),
             focus_minutes=self._focus_min.value(),
             break_minutes=self._break_min.value(),
             focus_quiet_mode=self._focus_quiet.isChecked(),
