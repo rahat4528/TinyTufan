@@ -95,7 +95,10 @@ def test_sleep_wake_gap_resets_water_timer_without_storm() -> None:
     clk.advance(60 * 60)
     # Advance in chunks smaller than sleep threshold to stay awake
     clk2 = FakeClock()
-    sched2 = FeatureScheduler(AppSettings(water_interval_minutes=60), clk2)
+    sched2 = FeatureScheduler(
+        AppSettings(water_interval_minutes=60, eye_break_enabled=False, posture_break_enabled=False),
+        clk2,
+    )
     for _ in range(60):
         clk2.advance(60)
         evs = sched2.poll()

@@ -72,6 +72,31 @@ BATTERY_FULL_LINES = (
     BilingualLine("100% power! Save the battery health and unplug.", "১০০% চার্জ! ব্যাটারি ভালো রাখতে এখন খুলে দাও।"),
 )
 
+EYE_BREAK_LINES = (
+    BilingualLine("Eye break! Look 20 feet away for 20 seconds.", "চোখের বিশ্রাম! ২০ সেকেন্ড দূরের দিকে তাকাও।"),
+    BilingualLine("Give your eyes a quick rest and blink a few times.", "চোখ দুটোকে একটু আরাম দাও, কয়েকবার পলক ফেলো।"),
+)
+
+POSTURE_BREAK_LINES = (
+    BilingualLine("Posture check! Drop your shoulders and sit tall.", "সোজা হয়ে বসো! কাঁধ দুটো একটু রিল্যাক্স করো।"),
+    BilingualLine("Quick stretch time! Uncurl your back.", "একটু স্ট্রেচ করে নাও, পিঠ সোজা রাখো।"),
+)
+
+FEED_LINES = (
+    BilingualLine("Nom nom! Best fish treat ever!", "মজা করে খেলাম! দারুণ ট্রিট!"),
+    BilingualLine("Mmm, tasty! Thanks, buddy.", "ওয়াও, খুব মজার! ধন্যবাদ বন্ধু।"),
+)
+
+PET_LINES = (
+    BilingualLine("Purrr... right behind the ears!", "খুব আরাম লাগছে... কানের পেছনটায় দারুণ!"),
+    BilingualLine("Hey, that feels nice. More please!", "আহা, দারুণ লাগছে! আরও একটু আদর করো!"),
+)
+
+WINDOW_FALL_LINES = (
+    BilingualLine("Hey! My window moved!", "আরে! আমার জানালাটা সরে গেলো!"),
+    BilingualLine("Whoa, floor disappeared!", "ওরে, নিচের জায়গাটা চলে গেলো!"),
+)
+
 MOOD_LINES: dict[Mood, tuple[BilingualLine, ...]] = {
     Mood.HAPPY: (
         BilingualLine("Feeling awesome today!", "আজকে মনটা দারুণ ভালো!"),

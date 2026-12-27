@@ -1,4 +1,4 @@
-"""Injectable-clock scheduler for focus timer, water, battery, reminders, app comments & sleep/wake."""
+"""Injectable-clock scheduler for focus timer, coordinated health breaks, battery, reminders, todos, and app comments."""
 
 from __future__ import annotations
 
@@ -7,23 +7,24 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from tinytufan.monitors.system import BatteryStatus
-from tinytufan.storage.database import AppSettings, Reminder
+from tinytufan.storage.database import AppSettings, Reminder, parse_ignored_apps
 
 
 @dataclass(frozen=True)
 class BehaviorEvent:
     """Event emitted by the scheduler toward the pet behavior controller."""
 
-    kind: str       # "focus_done", "break_done", "water", "battery_low", "battery_full", "app_comment", "reminder", "wake"
+    kind: str       # focus_done, break_done, water, eye_break, posture_break, battery_low, battery_full, app_comment, reminder, todo_nudge, wake
     detail: str = ""
     reminder_id: int | None = None
     recurrence: str = "once"
 
 
 class FeatureScheduler:
-    """Drives periodic alerts, quiet mode, sleep/wake recovery, and cooldowns."""
+    """Drives periodic alerts, quiet mode, non-piling health breaks, sleep/wake recovery, and cooldowns."""
 
-    SLEEP_GAP_SECONDS = 120.0  # Detect system sleep/hibernate if poll gap exceeds 2 min
+    SLEEP_GAP_SECONDS = 120.0            # Detect system sleep/hibernate if poll gap exceeds 2 min
+    HEALTH_BREAK_MIN_GAP_SECONDS = 300.0 # At least 5 min between water / eye / posture alerts
 
     def __init__(
         self,
@@ -38,6 +39,10 @@ class FeatureScheduler:
         now = self._clock()
         self._last_poll = now
         self._last_water = now
+        self._last_eye = now
+        self._last_posture = now
+        self._last_health_alert = now - self.HEALTH_BREAK_MIN_GAP_SECONDS
+        self._last_todo_nudge = now
         self._last_app_comment = now - settings.app_comment_cooldown_minutes * 60.0
         self._last_seen_process: str | None = None
 
@@ -47,6 +52,7 @@ class FeatureScheduler:
         # Focus timer state
         self.focus_phase: str | None = None  # None, "focus", or "break"
         self._focus_end: float = 0.0
+        self.last_focus_minutes: int = settings.focus_minutes
 
     def update_settings(self, settings: AppSettings) -> None:
         self._settings = settings
@@ -58,7 +64,8 @@ class FeatureScheduler:
 
     def start_focus(self) -> None:
         self.focus_phase = "focus"
-        self._focus_end = self._clock() + self._settings.focus_minutes * 60.0
+        self.last_focus_minutes = max(1, int(self._settings.focus_minutes))
+        self._focus_end = self._clock() + self.last_focus_minutes * 60.0
 
     def stop_focus(self) -> None:
         self.focus_phase = None
@@ -74,6 +81,7 @@ class FeatureScheduler:
         battery: BatteryStatus | None = None,
         active_process: str | None = None,
         reminders: list[Reminder] | None = None,
+        open_todo_count: int = 0,
     ) -> list[BehaviorEvent]:
         """Evaluate all timers and system monitors, returning triggered events."""
         now = self._clock()
@@ -81,20 +89,21 @@ class FeatureScheduler:
         self._last_poll = now
         events: list[BehaviorEvent] = []
 
-        # 0. Sleep / wake detection: emit single wake event and avoid stale alert storms.
+        # 0. Sleep / wake detection: avoid stale alert storms.
         woke_from_sleep = gap > self.SLEEP_GAP_SECONDS
         if woke_from_sleep:
             events.append(BehaviorEvent("wake"))
-            # Reset water interval cleanly on wake so we don't fire back-to-back.
             self._last_water = now
+            self._last_eye = now
+            self._last_posture = now
+            self._last_todo_nudge = now
 
         # 1. Focus / break timer
         if self.focus_phase is not None and now >= self._focus_end:
             if self.focus_phase == "focus":
                 break_len = max(1, self._settings.break_minutes) * 60.0
-                events.append(BehaviorEvent("focus_done"))
+                events.append(BehaviorEvent("focus_done", str(self.last_focus_minutes)))
                 if woke_from_sleep and (now - self._focus_end) >= break_len:
-                    # Slept past both focus and break; finish cleanly instead of starting a stale break.
                     self.focus_phase = None
                     self._focus_end = 0.0
                 else:
@@ -105,11 +114,36 @@ class FeatureScheduler:
                 self.focus_phase = None
                 self._focus_end = 0.0
 
-        # 2. Water reminder
-        water_interval = max(1, self._settings.water_interval_minutes) * 60.0
-        if not woke_from_sleep and (now - self._last_water >= water_interval):
-            self._last_water = now
-            events.append(BehaviorEvent("water"))
+        # 2. Coordinated health breaks (water 60m, eye 20m, posture 45m)
+        #    Wait during active focus and never pile up (at most one per poll + 5 min gap).
+        focus_just_ended = any(e.kind == "focus_done" for e in events)
+        if not woke_from_sleep and not focus_just_ended and self.focus_phase != "focus":
+            if (now - self._last_health_alert) >= self.HEALTH_BREAK_MIN_GAP_SECONDS:
+                candidates: list[tuple[str, float]] = []
+                if self._settings.water_enabled:
+                    water_iv = max(1, self._settings.water_interval_minutes) * 60.0
+                    if now - self._last_water >= water_iv:
+                        candidates.append(("water", (now - self._last_water) / water_iv))
+                if self._settings.posture_break_enabled:
+                    posture_iv = max(1, self._settings.posture_break_minutes) * 60.0
+                    if now - self._last_posture >= posture_iv:
+                        candidates.append(("posture_break", (now - self._last_posture) / posture_iv))
+                if self._settings.eye_break_enabled:
+                    eye_iv = max(1, self._settings.eye_break_minutes) * 60.0
+                    if now - self._last_eye >= eye_iv:
+                        candidates.append(("eye_break", (now - self._last_eye) / eye_iv))
+
+                if candidates:
+                    # Fire only the single most overdue break; push the others by 5 min so they don't pile up.
+                    chosen = max(candidates, key=lambda c: c[1])[0]
+                    self._last_health_alert = now
+                    if chosen == "water":
+                        self._last_water = now
+                    elif chosen == "posture_break":
+                        self._last_posture = now
+                    elif chosen == "eye_break":
+                        self._last_eye = now
+                    events.append(BehaviorEvent(chosen))
 
         # 3. Battery alerts (safe when battery is None on desktop PCs)
         if battery is not None:
@@ -127,21 +161,38 @@ class FeatureScheduler:
             elif not battery.charging or battery.percent < self._settings.battery_full_percent - 2:
                 self._full_battery_alerted = False
 
-        # 4. Active app comments (respects off switch, cooldown, and focus quiet mode)
+        # 4. Active app comments (respects off switch, ignore list, cooldown, and focus quiet mode)
         if (
             self._settings.app_comments_enabled
             and not self.is_quiet
             and active_process
         ):
             clean_proc = active_process.strip().lower()
+            ignored = parse_ignored_apps(self._settings.ignored_apps)
             cooldown = max(1, self._settings.app_comment_cooldown_minutes) * 60.0
-            if clean_proc and clean_proc != "tinytufan.exe":
+            if (
+                clean_proc
+                and clean_proc != "tinytufan.exe"
+                and clean_proc not in ignored
+            ):
                 if clean_proc != self._last_seen_process and (now - self._last_app_comment) >= cooldown:
                     self._last_seen_process = clean_proc
                     self._last_app_comment = now
                     events.append(BehaviorEvent("app_comment", active_process))
 
-        # 5. Due SQLite reminders (one-time and daily)
+        # 5. Gentle to-do nudges (off switch, suppressed in quiet focus mode)
+        if (
+            self._settings.todo_nudges_enabled
+            and not woke_from_sleep
+            and not self.is_quiet
+            and open_todo_count > 0
+        ):
+            nudge_iv = max(5, self._settings.todo_nudge_minutes) * 60.0
+            if (now - self._last_todo_nudge) >= nudge_iv:
+                self._last_todo_nudge = now
+                events.append(BehaviorEvent("todo_nudge", str(open_todo_count)))
+
+        # 6. Due SQLite reminders (one-time, daily, and weekly)
         if reminders:
             wall_now = self._now_fn()
             for reminder in reminders:
