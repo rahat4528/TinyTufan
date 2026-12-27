@@ -6,16 +6,13 @@ set "DATA_DIR=%APPDATA%\TinyTufan"
 
 echo [TinyTufan] Stopping TinyTufan if running...
 taskkill /IM TinyTufan.exe /F >nul 2>&1
+timeout /t 1 /nobreak >nul 2>&1
 
 echo [TinyTufan] Removing startup entry (if enabled)...
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "TinyTufan" /f >nul 2>&1
 
 echo [TinyTufan] Removing shortcuts...
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-    "$desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'TinyTufan.lnk'; " ^
-    "if (Test-Path $desk) { Remove-Item -Force $desk }; " ^
-    "$menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\TinyTufan.lnk'; " ^
-    "if (Test-Path $menu) { Remove-Item -Force $menu }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$desk=Join-Path ([Environment]::GetFolderPath('Desktop')) 'TinyTufan.lnk'; if (Test-Path $desk) { Remove-Item -Force $desk }; $menu=Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\TinyTufan.lnk'; if (Test-Path $menu) { Remove-Item -Force $menu }"
 
 echo [TinyTufan] Removing program files from "%INSTALL_DIR%"...
 if exist "%INSTALL_DIR%" (
