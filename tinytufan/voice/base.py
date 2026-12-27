@@ -16,6 +16,8 @@ class VoiceSettings:
 
     voice_enabled: bool = True
     volume: int = 90                   # 0..100
+    rate: int = -1                     # -5..+5 speed adjustment
+    pitch: int = 0                     # -5..+5 pitch adjustment
     muted: bool = False
     english_voice_enabled: bool = True
     bangla_voice_enabled: bool = True

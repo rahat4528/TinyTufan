@@ -22,15 +22,30 @@ from tinytufan.voice.cache import AudioCache
 logger = logging.getLogger(__name__)
 
 _MALE_VOICE_HINTS = ("david", "mark", "george", "richard", "james", "guy", "male")
+_SVSF_PURGE_BEFORE_SPEAK = 2
 
 
-def build_bangla_ssml(text: str, voice_name: str = BANGLA_VOICE_NAME) -> bytes:
-    """Build UTF-8 SSML payload for Azure Speech TTS."""
+class AzureAuthError(RuntimeError):
+    """Raised when Azure Speech rejects the user's API key or region (HTTP 401/403)."""
+
+
+def build_bangla_ssml(
+    text: str,
+    voice_name: str = BANGLA_VOICE_NAME,
+    rate: int = 0,
+    pitch: int = 0,
+) -> bytes:
+    """Build UTF-8 SSML payload for Azure Speech TTS with speed & pitch."""
     safe_text = escape(text)
+    rate_pct = max(-30, min(30, int(rate) * 6))
+    pitch_st = max(-6, min(6, int(pitch)))
+    rate_str = f"{rate_pct:+d}%"
+    pitch_str = f"{pitch_st:+d}st"
     ssml = (
         "<speak version='1.0' xml:lang='bn-BD'>"
-        f"<voice xml:lang='bn-BD' name='{escape(voice_name)}'>{safe_text}</voice>"
-        "</speak>"
+        f"<voice xml:lang='bn-BD' name='{escape(voice_name)}'>"
+        f"<prosody rate='{rate_str}' pitch='{pitch_str}'>{safe_text}</prosody>"
+        "</voice></speak>"
     )
     return ssml.encode("utf-8")
 
@@ -60,28 +75,22 @@ def scale_pcm_wav_volume(wav_data: bytes, volume: int) -> bytes:
         return wav_data
 
 
-class AzureAuthError(RuntimeError):
-    """Raised when Azure Speech rejects the user's API key or region (HTTP 401/403)."""
-
-
 def synthesize_azure_bangla(
     text: str,
     api_key: str,
     region: str,
     timeout: float = 8.0,
+    rate: int = 0,
+    pitch: int = 0,
 ) -> bytes | None:
-    """Fetch WAV audio for Bangla text from Azure Speech REST API.
-
-    Raises AzureAuthError on HTTP 401/403 so callers can report a clear message.
-    Returns None on missing credentials or transient network/server errors.
-    """
+    """Fetch WAV audio for Bangla text from Azure Speech REST API."""
     key = api_key.strip()
     reg = region.strip().lower()
     if not key or not reg or not text.strip():
         return None
 
     url = f"https://{reg}.tts.speech.microsoft.com/cognitiveservices/v1"
-    body = build_bangla_ssml(text)
+    body = build_bangla_ssml(text, rate=rate, pitch=pitch)
     req = urllib.request.Request(
         url,
         data=body,
@@ -107,7 +116,19 @@ def synthesize_azure_bangla(
     return None
 
 
-def _speak_english_sapi(text: str, volume: int = 90) -> None:
+def _purge_active_windows_audio() -> None:
+    """Immediately stop active Windows WAV playback."""
+    if sys.platform != "win32":
+        return
+    try:
+        import winsound
+
+        winsound.PlaySound(None, winsound.SND_PURGE)
+    except Exception:
+        pass
+
+
+def _speak_english_sapi(text: str, volume: int = 90, rate: int = -1) -> None:
     """Speak English offline using Windows SAPI preferring a male voice."""
     if sys.platform != "win32":
         return
@@ -131,7 +152,7 @@ def _speak_english_sapi(text: str, volume: int = 90) -> None:
                 break
         if selected is not None:
             speaker.Voice = selected
-        speaker.Rate = -1
+        speaker.Rate = max(-5, min(5, int(rate)))
         speaker.Volume = max(0, min(100, int(volume)))
         speaker.Speak(text)
     except Exception as exc:  # pragma: no cover - depends on host SAPI voices
@@ -141,7 +162,7 @@ def _speak_english_sapi(text: str, volume: int = 90) -> None:
 
 
 def _play_wav_bytes(wav_data: bytes, volume: int = 90) -> None:
-    """Scale volume, write to temp WAV, play synchronously, then delete immediately."""
+    """Scale volume, write to temp WAV, play, then delete immediately."""
     if sys.platform != "win32" or not wav_data or volume <= 0:
         return
     import winsound
@@ -164,22 +185,24 @@ def _play_wav_bytes(wav_data: bytes, volume: int = 90) -> None:
 
 
 class VoiceEngine:
-    """Threaded voice engine with FIFO queue, volume/mute, cache, and one-time error notices."""
+    """Threaded voice engine with FIFO queue, volume/speed/pitch, immediate mute, cache, and one-time notices."""
 
     def __init__(
         self,
         settings: VoiceSettings | None = None,
         english_speaker: Callable[..., None] | None = None,
-        bangla_synthesizer: Callable[[str, str, str], bytes | None] | None = None,
+        bangla_synthesizer: Callable[..., bytes | None] | None = None,
         wav_player: Callable[..., None] | None = None,
         cache: AudioCache | None = None,
         error_notifier: Callable[[str, str], None] | None = None,
+        audio_purger: Callable[[], None] | None = None,
     ) -> None:
         self._settings = settings or VoiceSettings()
         self._lock = threading.Lock()
         self._english_speaker = english_speaker or _speak_english_sapi
         self._bangla_synth = bangla_synthesizer or synthesize_azure_bangla
         self._wav_player = wav_player or _play_wav_bytes
+        self._audio_purger = audio_purger or _purge_active_windows_audio
         self._cache = cache if cache is not None else AudioCache()
         self._error_notifier = error_notifier
         self._reported_errors: set[str] = set()
@@ -193,13 +216,35 @@ class VoiceEngine:
     def cache(self) -> AudioCache:
         return self._cache
 
+    @property
+    def queue_size(self) -> int:
+        return self._queue.qsize()
+
+    def clear_queue_and_interrupt(self) -> None:
+        """Immediately drain pending speech and purge active WAV playback."""
+        while True:
+            try:
+                item = self._queue.get_nowait()
+                if item is None:
+                    self._queue.put(None)
+                    break
+            except queue.Empty:
+                break
+        self._audio_purger()
+
     def update_settings(self, settings: VoiceSettings) -> None:
+        should_interrupt = False
         with self._lock:
             self._settings = settings
             self._reported_errors.clear()
+            should_interrupt = (not settings.voice_enabled) or settings.muted or settings.volume <= 0
+        if should_interrupt:
+            self.clear_queue_and_interrupt()
 
     def _notify_once(self, code: str, message: str) -> None:
         with self._lock:
+            if not self._settings.voice_enabled or self._settings.muted:
+                return
             if code in self._reported_errors:
                 return
             self._reported_errors.add(code)
@@ -242,6 +287,7 @@ class VoiceEngine:
 
     def stop(self) -> None:
         self._stop_event.set()
+        self.clear_queue_and_interrupt()
         self._queue.put(None)
         if self._worker.is_alive():
             self._worker.join(timeout=1.5)
@@ -258,18 +304,37 @@ class VoiceEngine:
                 continue
             if lang == "en":
                 try:
-                    self._english_speaker(text, cfg.volume)
+                    self._english_speaker(text, cfg.volume, cfg.rate)
                 except TypeError:
-                    self._english_speaker(text)
+                    try:
+                        self._english_speaker(text, cfg.volume)
+                    except TypeError:
+                        self._english_speaker(text)
             elif lang == "bn":
-                wav = self._cache.get(BANGLA_VOICE_NAME, text)
+                cache_key = f"{BANGLA_VOICE_NAME}:{cfg.rate}:{cfg.pitch}"
+                wav = self._cache.get(cache_key, text)
                 if wav is None:
                     try:
                         wav = self._bangla_synth(
                             text,
                             cfg.azure_speech_key,
                             cfg.azure_speech_region,
+                            rate=cfg.rate,
+                            pitch=cfg.pitch,
                         )
+                    except TypeError:
+                        try:
+                            wav = self._bangla_synth(
+                                text,
+                                cfg.azure_speech_key,
+                                cfg.azure_speech_region,
+                            )
+                        except AzureAuthError:
+                            self._notify_once(
+                                "auth_error",
+                                "Azure rejected your Bangla speech key or region. Check Settings. Showing text only.",
+                            )
+                            continue
                     except AzureAuthError:
                         self._notify_once(
                             "auth_error",
@@ -277,7 +342,7 @@ class VoiceEngine:
                         )
                         continue
                     if wav:
-                        self._cache.put(BANGLA_VOICE_NAME, text, wav)
+                        self._cache.put(cache_key, text, wav)
                     else:
                         self._notify_once(
                             "network_error",

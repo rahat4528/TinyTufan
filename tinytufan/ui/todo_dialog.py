@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from tinytufan.storage.database import Storage
 from tinytufan.ui.speech_bubble import choose_bilingual_font
+from tinytufan.ui.theme import danger_button_style, dialog_stylesheet, secondary_button_style
 
 
 class TodoDialog(QDialog):
@@ -29,17 +30,13 @@ class TodoDialog(QDialog):
         storage: Storage,
         nudges_enabled: bool = True,
         parent: QWidget | None = None,
+        dark_mode: bool = False,
     ) -> None:
         super().__init__(parent)
         self._storage = storage
         self.setWindowTitle("TinyTufan To-Do List")
         self.setMinimumWidth(360)
-        self.setStyleSheet(
-            "QDialog { background: #FFF8EE; color: #3B2416; }"
-            "QLineEdit, QListWidget { background: #FFFFFF; border: 1.3px solid #D7A06A; border-radius: 6px; padding: 4px; }"
-            "QPushButton { background: #E58A3E; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 12px; font-weight: 600; }"
-            "QPushButton:hover { background: #D2762B; }"
-        )
+        self.setStyleSheet(dialog_stylesheet(dark_mode))
         font = choose_bilingual_font(10)
         self.setFont(font)
 
@@ -61,10 +58,10 @@ class TodoDialog(QDialog):
         self._nudge_cb.toggled.connect(self.nudges_toggled.emit)
 
         del_btn = QPushButton("Delete Selected", self)
-        del_btn.setStyleSheet("background: #C96A4B; color: #FFFFFF;")
+        del_btn.setStyleSheet(danger_button_style())
         del_btn.clicked.connect(self._on_delete)
         close_btn = QPushButton("Close", self)
-        close_btn.setStyleSheet("background: #C9B29B; color: #3B2416;")
+        close_btn.setStyleSheet(secondary_button_style(dark_mode))
         close_btn.clicked.connect(self.close)
 
         footer = QHBoxLayout()

@@ -106,6 +106,7 @@ class PetWindow(QWidget):
         self._click_through = False
         self._window_walking = False
         self._catch_active = False
+        self._hop_target: tuple[float, float] | None = None
         self._skin = "ginger"
 
         self._timer = QTimer(self)
@@ -223,14 +224,23 @@ class PetWindow(QWidget):
         self._physics.ensure_on_screen()
         self.move(int(round(self._physics.x)), int(round(self._physics.y)))
 
-    def hop_to(self, x: float, y: float) -> None:
-        """Move Tufan smoothly to a safe clamped spot (used by Catch Me)."""
-        self._physics.x = x
-        self._physics.y = y
+    def hop_to(self, x: float, y: float, smooth: bool = False) -> None:
+        """Move Tufan to a safe clamped spot (instant or smooth eased hop for Catch Me)."""
         self._physics.state = PetState.PERCHED
-        self._physics.ensure_on_screen()
-        self._animator.trigger_squash(0.55)
-        self.move(int(round(self._physics.x)), int(round(self._physics.y)))
+        if smooth:
+            saved_x, saved_y = self._physics.x, self._physics.y
+            self._physics.x, self._physics.y = x, y
+            self._physics.ensure_on_screen()
+            self._hop_target = (self._physics.x, self._physics.y)
+            self._physics.x, self._physics.y = saved_x, saved_y
+            self._animator.trigger_squash(0.45)
+        else:
+            self._hop_target = None
+            self._physics.x = x
+            self._physics.y = y
+            self._physics.ensure_on_screen()
+            self._animator.trigger_squash(0.55)
+            self.move(int(round(self._physics.x)), int(round(self._physics.y)))
 
     def bring_to_front(self) -> None:
         self._physics.set_screens(collect_screen_rects())
@@ -252,6 +262,16 @@ class PetWindow(QWidget):
         self._last_tick = now
 
         snap = self._physics.step(dt)
+        if self._hop_target is not None:
+            tx, ty = self._hop_target
+            alpha = min(1.0, max(0.22, dt * 14.0))
+            nx = self._physics.x + (tx - self._physics.x) * alpha
+            ny = self._physics.y + (ty - self._physics.y) * alpha
+            if abs(tx - nx) < 1.5 and abs(ty - ny) < 1.5:
+                nx, ny = tx, ty
+                self._hop_target = None
+            self._physics.x, self._physics.y = nx, ny
+            snap = type(snap)(**{**snap.__dict__, "x": nx, "y": ny})
         active_mood = self._mood_engine.current_mood(snap.state)
         self._physics.mood = active_mood
         self._animator.state = snap.state
@@ -339,36 +359,39 @@ class PetWindow(QWidget):
 
     def build_context_menu(self) -> QMenu:
         menu = QMenu(self)
+        bn = self._language == "bn"
+        def _t(en: str, bangla: str) -> str:
+            return bangla if bn else en
 
         if self._physics.mood == Mood.UPSET:
-            sorry_action = QAction("Say sorry", menu)
+            sorry_action = QAction(_t("Say sorry", "সরি বলো"), menu)
             sorry_action.triggered.connect(self.accept_apology)
             menu.addAction(sorry_action)
 
-            type_sorry = QAction("Type apology...", menu)
+            type_sorry = QAction(_t("Type apology...", "দুঃখিত লিখো..."), menu)
             type_sorry.triggered.connect(self.apology_dialog_requested.emit)
             menu.addAction(type_sorry)
             menu.addSeparator()
 
-        games_menu = menu.addMenu("Games")
+        games_menu = menu.addMenu(_t("Games", "গেমস"))
         for key, label in (
-            ("rps", "Rock Paper Scissors"),
-            ("guess", "Guess My Number"),
-            ("catch", "Catch Me!"),
+            ("rps", _t("Rock Paper Scissors", "পাথর কাগজ কাঁচি")),
+            ("guess", _t("Guess My Number", "সংখ্যা অনুমান")),
+            ("catch", _t("Catch Me!", "আমাকে ধরো!")),
         ):
             act = QAction(label, games_menu)
             act.triggered.connect(lambda _=False, k=key: self.game_requested.emit(k))
             games_menu.addAction(act)
 
-        feed_action = QAction("Feed treat", menu)
+        feed_action = QAction(_t("Feed treat", "খাবার দাও"), menu)
         feed_action.triggered.connect(self.feed_requested.emit)
         menu.addAction(feed_action)
 
-        pet_action = QAction("Pet Tufan", menu)
+        pet_action = QAction(_t("Pet Tufan", "আদর করো"), menu)
         pet_action.triggered.connect(self.pet_requested.emit)
         menu.addAction(pet_action)
 
-        skins_menu = menu.addMenu("Skins")
+        skins_menu = menu.addMenu(_t("Skins", "স্কিন"))
         for skin_id, skin in SKINS.items():
             act = QAction(skin.name, skins_menu)
             act.setCheckable(True)
@@ -376,34 +399,38 @@ class PetWindow(QWidget):
             act.triggered.connect(lambda _=False, s=skin_id: self.skin_selected.emit(s))
             skins_menu.addAction(act)
 
-        moods_menu = menu.addMenu("Moods")
+        moods_menu = menu.addMenu(_t("Moods", "মুড"))
         for mood in ALL_MOODS:
             act = QAction(mood.value.capitalize(), moods_menu)
             act.triggered.connect(lambda _=False, m=mood: self.mood_selected.emit(m))
             moods_menu.addAction(act)
 
-        reminders_action = QAction("Reminders", menu)
+        reminders_action = QAction(_t("Reminders", "রিমাইন্ডার"), menu)
         reminders_action.triggered.connect(self.reminders_requested.emit)
         menu.addAction(reminders_action)
 
-        todo_action = QAction("To-Do List", menu)
+        todo_action = QAction(_t("To-Do List", "কাজের তালিকা"), menu)
         todo_action.triggered.connect(self.todo_requested.emit)
         menu.addAction(todo_action)
 
-        stats_action = QAction("Focus Statistics", menu)
+        stats_action = QAction(_t("Focus Statistics", "ফোকাস পরিসংখ্যান"), menu)
         stats_action.triggered.connect(self.stats_requested.emit)
         menu.addAction(stats_action)
 
-        focus_label = "Stop Focus Timer" if self._focus_active else "Start Focus Timer"
+        focus_label = (
+            _t("Stop Focus Timer", "ফোকাস টাইমার বন্ধ")
+            if self._focus_active
+            else _t("Start Focus Timer", "ফোকাস টাইমার শুরু")
+        )
         focus_action = QAction(focus_label, menu)
         focus_action.triggered.connect(self.focus_toggle_requested.emit)
         menu.addAction(focus_action)
 
-        settings_action = QAction("Settings", menu)
+        settings_action = QAction(_t("Settings", "সেটিংস"), menu)
         settings_action.triggered.connect(self.settings_requested.emit)
         menu.addAction(settings_action)
 
-        lang_menu = menu.addMenu("Language")
+        lang_menu = menu.addMenu(_t("Language", "ভাষা"))
         for code, label in (
             ("both", "English + Bangla"),
             ("en", "English only"),
@@ -415,19 +442,19 @@ class PetWindow(QWidget):
             act.triggered.connect(lambda _=False, c=code: self.language_selected.emit(c))
             lang_menu.addAction(act)
 
-        mute_action = QAction("Mute", menu)
+        mute_action = QAction(_t("Mute", "মিউট"), menu)
         mute_action.setCheckable(True)
         mute_action.setChecked(self._muted)
         mute_action.toggled.connect(self.mute_toggled.emit)
         menu.addAction(mute_action)
 
-        ct_action = QAction("Click-through mode", menu)
+        ct_action = QAction(_t("Click-through mode", "ক্লিক-থ্রু মোড"), menu)
         ct_action.setCheckable(True)
         ct_action.setChecked(self._click_through)
         ct_action.toggled.connect(self.click_through_toggled.emit)
         menu.addAction(ct_action)
 
-        walk_action = QAction("Walk on window tops", menu)
+        walk_action = QAction(_t("Walk on window tops", "উইন্ডোর উপরে হাঁটা"), menu)
         walk_action.setCheckable(True)
         walk_action.setChecked(self._window_walking)
         walk_action.toggled.connect(self.window_walking_toggled.emit)
@@ -435,15 +462,15 @@ class PetWindow(QWidget):
 
         menu.addSeparator()
 
-        hide_action = QAction("Hide", menu)
+        hide_action = QAction(_t("Hide", "লুকাও"), menu)
         hide_action.triggered.connect(self.hide_requested.emit)
         menu.addAction(hide_action)
 
-        drop_action = QAction("Drop to taskbar", menu)
+        drop_action = QAction(_t("Drop to taskbar", "টাস্কবারে নামাও"), menu)
         drop_action.triggered.connect(self._physics.drop_to_taskbar)
         menu.addAction(drop_action)
 
-        quit_action = QAction("Quit TinyTufan", menu)
+        quit_action = QAction(_t("Quit TinyTufan", "বন্ধ করো"), menu)
         quit_action.triggered.connect(self.quit_requested.emit)
         menu.addAction(quit_action)
         return menu

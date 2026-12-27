@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from tinytufan.storage.database import Storage
 from tinytufan.ui.speech_bubble import choose_bilingual_font
+from tinytufan.ui.theme import dialog_stylesheet, secondary_button_style
 
 
 class _BarChartWidget(QWidget):
@@ -76,15 +77,12 @@ class _BarChartWidget(QWidget):
 class StatsDialog(QDialog):
     """Displays daily and 7-day weekly focus session totals and bar chart."""
 
-    def __init__(self, storage: Storage, parent: QWidget | None = None) -> None:
+    def __init__(self, storage: Storage, parent: QWidget | None = None, dark_mode: bool = False) -> None:
         super().__init__(parent)
         self._storage = storage
         self.setWindowTitle("Focus Statistics")
         self.setMinimumWidth(420)
-        self.setStyleSheet(
-            "QDialog { background: #FFF8EE; color: #3B2416; }"
-            "QPushButton { background: #C9B29B; color: #3B2416; border: none; border-radius: 8px; padding: 6px 14px; font-weight: 600; }"
-        )
+        self.setStyleSheet(dialog_stylesheet(dark_mode))
         font = choose_bilingual_font(10)
         self.setFont(font)
 
@@ -93,6 +91,7 @@ class StatsDialog(QDialog):
         self._chart = _BarChartWidget([], self)
 
         close_btn = QPushButton("Close", self)
+        close_btn.setStyleSheet(secondary_button_style(dark_mode))
         close_btn.clicked.connect(self.close)
 
         layout = QVBoxLayout(self)
