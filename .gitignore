@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+
+# Packaging / build
+build/
+dist/
+*.spec
+*.exe
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local secrets & user data (never commit API keys)
+.env
+*.key
+secrets.json
+*.db
+*.sqlite
+*.sqlite3
+
+# IDEs / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+*.log
