@@ -32,6 +32,8 @@ class AnimationFrame:
     dizzy_phase: float = 0.0  # Spinning phase for dizzy stars
     fall_amount: float = 0.0  # 0..1 smooth blend into falling/tumbling pose
     mood_phase: float = 0.0   # Continuous phase for mood accents (Zzz, steam puff, sparkle)
+    feed_amount: float = 0.0  # 0..1 happy eating treat animation
+    pet_amount: float = 0.0   # 0..1 gentle petting hearts/purr animation
 
 
 def _smoothstep(t: float) -> float:
@@ -74,12 +76,22 @@ class CatAnimator:
         self._held_amount = 0.0
         self._fall_amount = 0.0
         self._dizzy_amount = 0.0
+        self._feed_timer = 0.0
+        self._pet_timer = 0.0
         self._squash_x = 1.0
         self._squash_y = 1.0
 
     @property
     def elapsed(self) -> float:
         return self._elapsed
+
+    def trigger_feed(self, duration: float = 2.6) -> None:
+        """Play a cheerful eating animation with a fish treat."""
+        self._feed_timer = max(0.5, float(duration))
+
+    def trigger_pet(self, duration: float = 2.4) -> None:
+        """Play a gentle petting/purring animation with floating hearts."""
+        self._pet_timer = max(0.5, float(duration))
 
     def trigger_squash(self, strength: float) -> None:
         s = max(0.0, min(1.0, strength))
@@ -111,6 +123,10 @@ class CatAnimator:
             dt,
         )
         self._dizzy_amount = _damp(self._dizzy_amount, 1.0 if is_dizzy else 0.0, 10.0, dt)
+        if self._feed_timer > 0.0:
+            self._feed_timer = max(0.0, self._feed_timer - dt)
+        if self._pet_timer > 0.0:
+            self._pet_timer = max(0.0, self._pet_timer - dt)
 
         target_sx = 1.0 - 0.06 * self._held_amount - 0.04 * self._fall_amount
         target_sy = 1.0 + 0.08 * self._held_amount + 0.05 * self._fall_amount
@@ -270,4 +286,6 @@ class CatAnimator:
             dizzy_phase=t * 4.8,
             fall_amount=self._fall_amount,
             mood_phase=t,
+            feed_amount=min(1.0, self._feed_timer / 0.6) if self._feed_timer > 0.0 else 0.0,
+            pet_amount=min(1.0, self._pet_timer / 0.6) if self._pet_timer > 0.0 else 0.0,
         )

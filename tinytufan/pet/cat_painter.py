@@ -17,6 +17,7 @@ from PySide6.QtGui import (
 
 from tinytufan.pet.animation import AnimationFrame
 from tinytufan.pet.moods import Mood
+from tinytufan.pet.skins import DEFAULT_SKIN_ID, SkinPalette, get_skin
 
 # Logical canvas coordinates (centered horizontally around x=110)
 CANVAS_WIDTH = 220
@@ -59,7 +60,10 @@ class CatPainter:
         rect: QRectF,
         frame: AnimationFrame,
         mood: Mood = Mood.CONTENT,
+        skin_id: str = DEFAULT_SKIN_ID,
     ) -> None:
+        skin = get_skin(skin_id)
+        self._apply_skin(skin)
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
@@ -118,13 +122,17 @@ class CatPainter:
         head_y = 88.0 + breath * 1.15 - frame.held_amount * 3.0
         self._draw_head_group(painter, cx, head_y, frame, mood)
 
-        # 8. Mood accents (dizzy stars, sleepy Zzz, upset steam puff)
+        # 8. Mood & interaction accents (dizzy stars, sleepy Zzz, upset puff, treat, hearts)
         if frame.dizzy_amount > 0.02 or mood == Mood.DIZZY:
             self._draw_dizzy_stars(painter, cx, head_y - 54.0, frame.dizzy_phase, max(frame.dizzy_amount, 1.0 if mood == Mood.DIZZY else 0.0))
         elif mood == Mood.SLEEPY:
             self._draw_sleepy_zzz(painter, cx + 44.0, head_y - 44.0, frame.mood_phase)
         elif mood == Mood.UPSET:
             self._draw_upset_puff(painter, cx + 48.0, head_y - 36.0, frame.mood_phase)
+        if frame.pet_amount > 0.02:
+            self._draw_pet_hearts(painter, cx, head_y - 46.0, frame.mood_phase, frame.pet_amount)
+        if frame.feed_amount > 0.02:
+            self._draw_fish_treat(painter, cx, head_y + 28.0, frame.mood_phase, frame.feed_amount)
 
         painter.restore()
         painter.restore()
@@ -702,4 +710,66 @@ class CatPainter:
             painter.rotate(angle)
             painter.drawArc(QRectF(2.5, 2.5, 8.0, 8.0), 110 * 16, 110 * 16)
             painter.restore()
+        painter.restore()
+
+    def _apply_skin(self, skin: SkinPalette) -> None:
+        global _FUR_LIGHT, _FUR_MID, _FUR_DEEP, _FUR_SHADOW, _STRIPE
+        global _CREAM_LIGHT, _CREAM_MID, _CREAM_SHADOW
+        global _EAR_INNER_TOP, _EAR_INNER_BOTTOM
+        global _COLLAR_LIGHT, _COLLAR_DARK, _IRIS_TOP, _IRIS_BOTTOM, _OUTLINE
+        _FUR_LIGHT = skin.fur_light
+        _FUR_MID = skin.fur_mid
+        _FUR_DEEP = skin.fur_deep
+        _FUR_SHADOW = skin.fur_shadow
+        _STRIPE = skin.stripe
+        _CREAM_LIGHT = skin.cream_light
+        _CREAM_MID = skin.cream_mid
+        _CREAM_SHADOW = skin.cream_shadow
+        _EAR_INNER_TOP = skin.ear_inner_top
+        _EAR_INNER_BOTTOM = skin.ear_inner_bottom
+        _COLLAR_LIGHT = skin.collar_light
+        _COLLAR_DARK = skin.collar_dark
+        _IRIS_TOP = skin.iris_top
+        _IRIS_BOTTOM = skin.iris_bottom
+        _OUTLINE = skin.outline
+
+    def _draw_pet_hearts(
+        self, painter: QPainter, cx: float, y: float, phase: float, amount: float
+    ) -> None:
+        painter.save()
+        alpha = int(245 * max(0.0, min(1.0, amount)))
+        painter.setPen(Qt.PenStyle.NoPen)
+        for i, offset_x in enumerate((-26.0, 0.0, 26.0)):
+            lift = ((phase * 0.9 + i * 0.32) % 1.0) * 26.0
+            hx = cx + offset_x + math.sin(phase * 3.0 + i) * 3.0
+            hy = y - lift
+            s = 7.5 if i == 1 else 5.8
+            heart = QPainterPath()
+            heart.moveTo(hx, hy + s * 0.5)
+            heart.cubicTo(hx - s * 1.2, hy - s * 0.4, hx - s * 0.6, hy - s * 1.3, hx, hy - s * 0.4)
+            heart.cubicTo(hx + s * 0.6, hy - s * 1.3, hx + s * 1.2, hy - s * 0.4, hx, hy + s * 0.5)
+            painter.setBrush(QColor(238, 102, 118, alpha))
+            painter.drawPath(heart)
+        painter.restore()
+
+    def _draw_fish_treat(
+        self, painter: QPainter, cx: float, y: float, phase: float, amount: float
+    ) -> None:
+        painter.save()
+        bob = math.sin(phase * 14.0) * 2.5
+        alpha = int(255 * max(0.0, min(1.0, amount)))
+        painter.translate(cx, y + bob)
+        painter.setPen(QPen(QColor(68, 96, 128, alpha), 1.4))
+        painter.setBrush(QColor(135, 195, 232, alpha))
+        # Cute little fish body + tail
+        painter.drawEllipse(QRectF(-13.0, -7.0, 24.0, 14.0))
+        tail = QPainterPath()
+        tail.moveTo(10.0, 0.0)
+        tail.lineTo(19.0, -7.5)
+        tail.lineTo(19.0, 7.5)
+        tail.closeSubpath()
+        painter.drawPath(tail)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(28, 42, 60, alpha))
+        painter.drawEllipse(QRectF(-8.0, -2.2, 3.0, 3.0))
         painter.restore()

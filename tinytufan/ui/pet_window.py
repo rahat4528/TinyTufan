@@ -319,7 +319,9 @@ class PetWindow(QWidget):
 
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt override)
         painter = QPainter(self)
-        self._painter.paint(painter, QRectF(self.rect()), self._frame, self._animator.mood)
+        self._painter.paint(
+            painter, QRectF(self.rect()), self._frame, self._animator.mood, skin_id=self._skin
+        )
         painter.end()
 
     def build_context_menu(self) -> QMenu:
