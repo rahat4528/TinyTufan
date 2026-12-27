@@ -37,6 +37,7 @@ class SettingsWindow(QDialog):
 
     settings_saved = Signal(AppSettings)
     test_voice_requested = Signal(str, AppSettings)  # "en" or "bn"
+    check_updates_requested = Signal(AppSettings)
 
     def __init__(
         self,
@@ -59,6 +60,7 @@ class SettingsWindow(QDialog):
         tabs.addTab(self._build_general_tab(), "General & Voice")
         tabs.addTab(self._build_timers_tab(), "Timers & Alerts")
         tabs.addTab(self._build_reminders_tab(), "Reminders")
+        tabs.addTab(self._build_updates_tab(), "Friend & Updates")
 
         save_btn = QPushButton("Save", self)
         save_btn.clicked.connect(self._on_save)
@@ -296,6 +298,41 @@ class SettingsWindow(QDialog):
         layout.addWidget(del_btn)
         return tab
 
+    def _build_updates_tab(self) -> QWidget:
+        tab = QWidget(self)
+        form = QFormLayout(tab)
+
+        self._second_pet = QCheckBox("Show a second pet friend", tab)
+        form.addRow(self._second_pet)
+
+        self._update_check = QCheckBox("Check for new versions at startup (never auto-installs)", tab)
+        form.addRow(self._update_check)
+
+        self._update_manifest_url = QLineEdit(tab)
+        self._update_manifest_url.setPlaceholderText("Optional public https://.../version.json")
+        form.addRow("Manifest URL:", self._update_manifest_url)
+
+        self._update_token = QLineEdit(tab)
+        self._update_token.setEchoMode(QLineEdit.EchoMode.Password)
+        self._update_token.setPlaceholderText("Optional read-only GitHub token (private repo)")
+        form.addRow("GitHub Token:", self._update_token)
+
+        check_btn = QPushButton("Check for Updates Now", tab)
+        check_btn.clicked.connect(lambda: self.check_updates_requested.emit(self._collect_settings()))
+        form.addRow(check_btn)
+
+        note = QLabel(
+            "Updates are check-only and never downloaded or installed automatically. "
+            "For a private GitHub repo, either provide a fine-grained read-only token "
+            "(Contents: read, stored encrypted locally with Windows DPAPI) or host a "
+            "public HTTPS version.json file.",
+            tab,
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet("color: #6B442A; background: #FDF0DF; border-radius: 6px; padding: 6px;")
+        form.addRow(note)
+        return tab
+
     def _load_values(self, s: AppSettings) -> None:
         idx = self._lang.findData(s.language)
         self._lang.setCurrentIndex(max(0, idx))
@@ -318,6 +355,10 @@ class SettingsWindow(QDialog):
         self._click_through.setChecked(s.click_through)
         self._window_walking.setChecked(s.window_walking_enabled)
         self._edge_climb.setChecked(s.edge_climb_enabled)
+        self._second_pet.setChecked(s.second_pet_enabled)
+        self._update_check.setChecked(s.update_check_enabled)
+        self._update_manifest_url.setText(s.update_manifest_url)
+        self._update_token.setText(s.update_github_token)
         self._dark_mode.setChecked(s.dark_mode)
         self._start_with_win.setChecked(s.start_with_windows)
 
@@ -359,6 +400,10 @@ class SettingsWindow(QDialog):
             click_through=self._click_through.isChecked(),
             window_walking_enabled=self._window_walking.isChecked(),
             edge_climb_enabled=self._edge_climb.isChecked(),
+            second_pet_enabled=self._second_pet.isChecked(),
+            update_check_enabled=self._update_check.isChecked(),
+            update_manifest_url=self._update_manifest_url.text().strip(),
+            update_github_token=self._update_token.text().strip(),
             dark_mode=self._dark_mode.isChecked(),
             focus_minutes=self._focus_min.value(),
             break_minutes=self._break_min.value(),

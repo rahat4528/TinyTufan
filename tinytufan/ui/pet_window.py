@@ -49,6 +49,7 @@ class PetWindow(QWidget):
     click_through_toggled = Signal(bool)
     window_walking_toggled = Signal(bool)
     edge_climb_toggled = Signal(bool)
+    second_pet_toggled = Signal(bool)
     skin_selected = Signal(str)
     outfit_selected = Signal(str)
     feed_requested = Signal()
@@ -109,6 +110,7 @@ class PetWindow(QWidget):
         self._click_through = False
         self._window_walking = False
         self._edge_climb = False
+        self._second_pet = False
         self._climb_tilt_deg = 0.0
         self._catch_active = False
         self._hop_target: tuple[float, float] | None = None
@@ -181,6 +183,9 @@ class PetWindow(QWidget):
         self._edge_climb = bool(enabled)
         if not self._edge_climb:
             self._climb_tilt_deg = 0.0
+
+    def set_second_pet(self, enabled: bool) -> None:
+        self._second_pet = bool(enabled)
 
     def set_climb_tilt(self, degrees: float) -> None:
         self._climb_tilt_deg = float(degrees)
@@ -498,6 +503,12 @@ class PetWindow(QWidget):
         climb_action.setChecked(self._edge_climb)
         climb_action.toggled.connect(self.edge_climb_toggled.emit)
         menu.addAction(climb_action)
+
+        friend_action = QAction(_t("Second pet friend", "ছোট্ট বন্ধু বিড়াল"), menu)
+        friend_action.setCheckable(True)
+        friend_action.setChecked(self._second_pet)
+        friend_action.toggled.connect(self.second_pet_toggled.emit)
+        menu.addAction(friend_action)
 
         menu.addSeparator()
 

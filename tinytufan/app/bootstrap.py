@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import random
 import sys
+import threading
 import time
 
-from PySide6.QtCore import QObject, QTimer, Signal
-from PySide6.QtGui import QCursor
+from PySide6.QtCore import QObject, QTimer, Signal, QUrl
+from PySide6.QtGui import QCursor, QDesktopServices
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
-from tinytufan import __app_name__
+from tinytufan import __app_name__, __version__
 from tinytufan.app.autostart import set_start_with_windows
 from tinytufan.app.logging_setup import install_crash_hooks
 from tinytufan.app.single_instance import SingleInstanceGuard
+from tinytufan.app.updater import UpdateCheckError, UpdateInfo, check_for_update
 from tinytufan.features.scheduler import FeatureScheduler
 from tinytufan.games.logic import CatchMeGame, dodge_position
 from tinytufan.monitors.system import read_active_process_name, read_battery_status
@@ -45,6 +47,7 @@ from tinytufan.pet.physics import pick_screen_for_point
 from tinytufan.pet.states import PetState
 from tinytufan.storage.database import AppSettings, Reminder, Storage
 from tinytufan.ui.apology_dialog import ApologyDialog
+from tinytufan.ui.friend_pet import FriendPetWindow
 from tinytufan.ui.game_panels import CatchMeDialog, GuessNumberDialog, RpsDialog
 from tinytufan.ui.pet_window import PetWindow, collect_screen_rects
 from tinytufan.ui.settings_window import SettingsWindow
@@ -77,6 +80,7 @@ class _NoticeBridge(QObject):
 
     voice_notice = Signal(str, str)
     crash_notice = Signal(str, str)
+    update_result = Signal(object, str, bool)  # (UpdateInfo | None, error_msg, manual)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -120,6 +124,8 @@ def main(argv: list[str] | None = None) -> int:
     window.set_outfit(settings.outfit)
     window.set_window_walking(settings.window_walking_enabled)
     window.set_edge_climb(settings.edge_climb_enabled)
+    window.set_second_pet(settings.second_pet_enabled)
+    friend = FriendPetWindow(primary_skin=settings.skin, primary_scale=settings.pet_scale)
     # Restore last saved position (clamped safely to active monitors).
     if settings.last_x >= 0 and settings.last_y >= 0:
         window.physics.x = float(settings.last_x)
@@ -137,6 +143,7 @@ def main(argv: list[str] | None = None) -> int:
         storage.save_settings(settings)
     if settings.click_through:
         window.set_click_through(True)
+        friend.set_click_through(True)
         tray.set_click_through(True)
 
     open_dialogs: dict[str, QDialog] = {}
@@ -444,6 +451,7 @@ def main(argv: list[str] | None = None) -> int:
         settings.click_through = bool(enabled)
         storage.save_settings(settings)
         window.set_click_through(settings.click_through)
+        friend.set_click_through(settings.click_through)
         tray.set_click_through(settings.click_through)
 
     def set_window_walking(enabled: bool) -> None:
@@ -461,10 +469,38 @@ def main(argv: list[str] | None = None) -> int:
             climber.detach()
             window.set_climb_tilt(0.0)
 
+    def set_second_pet(enabled: bool) -> None:
+        settings.second_pet_enabled = bool(enabled)
+        storage.save_settings(settings)
+        window.set_second_pet(settings.second_pet_enabled)
+        if settings.second_pet_enabled:
+            friend.set_primary_skin(settings.skin)
+            friend.set_primary_scale(settings.pet_scale)
+            friend.set_click_through(settings.click_through)
+            friend.place_beside(window.physics.x, window.physics.y, float(window.width()), float(window.height()))
+            friend.start()
+        else:
+            friend.stop()
+
     def set_skin(skin_id: str) -> None:
         settings.skin = skin_id
         storage.save_settings(settings)
         window.set_skin(skin_id)
+        friend.set_primary_skin(skin_id)
+
+    def run_update_check(cfg: AppSettings, manual: bool = False) -> None:
+        def _worker() -> None:
+            try:
+                info = check_for_update(
+                    current_version=__version__,
+                    github_token=cfg.update_github_token,
+                    manifest_url=cfg.update_manifest_url,
+                )
+                notice_bridge.update_result.emit(info, "", manual)
+            except UpdateCheckError as exc:
+                notice_bridge.update_result.emit(None, str(exc), manual)
+
+        threading.Thread(target=_worker, name="tinytufan-update-check", daemon=True).start()
 
     def set_outfit(outfit_id: str) -> None:
         settings.outfit = outfit_id
@@ -493,8 +529,11 @@ def main(argv: list[str] | None = None) -> int:
             window.set_muted(updated.voice_muted)
             window.set_scale_percent(updated.pet_scale)
             window.set_skin(updated.skin)
+            friend.set_primary_skin(updated.skin)
+            friend.set_primary_scale(updated.pet_scale)
             window.set_outfit(updated.outfit)
             window.set_click_through(updated.click_through)
+            friend.set_click_through(updated.click_through)
             tray.set_click_through(updated.click_through)
             window.set_window_walking(updated.window_walking_enabled)
             if not updated.window_walking_enabled:
@@ -503,6 +542,7 @@ def main(argv: list[str] | None = None) -> int:
             if not updated.edge_climb_enabled:
                 climber.detach()
                 window.set_climb_tilt(0.0)
+            set_second_pet(updated.second_pet_enabled)
             scheduler.update_settings(updated)
             voice.update_settings(_to_voice_settings(updated))
             if updated.start_with_windows != old_autostart:
@@ -517,6 +557,7 @@ def main(argv: list[str] | None = None) -> int:
 
         dlg.settings_saved.connect(on_saved)
         dlg.test_voice_requested.connect(on_test_voice)
+        dlg.check_updates_requested.connect(lambda preview_cfg: run_update_check(preview_cfg, manual=True))
         open_dialogs["settings"] = dlg
         bring_dialog_to_front(dlg)
 
@@ -603,6 +644,35 @@ def main(argv: list[str] | None = None) -> int:
     monitor_timer.timeout.connect(poll_monitors)
 
     # Wire signals
+    def on_update_result(info: object, err: str, manual: bool) -> None:
+        if err:
+            if manual:
+                QMessageBox.information(window, "TinyTufan Updates", err)
+            return
+        if isinstance(info, UpdateInfo):
+            msg = (
+                f"TinyTufan v{info.latest_version} is available (you have v{info.current_version}).\n"
+                "Updates are never installed automatically."
+            )
+            if manual:
+                box = QMessageBox(window)
+                box.setWindowTitle("Update Available")
+                box.setText(msg)
+                open_btn = box.addButton("Open Release Page", QMessageBox.ButtonRole.AcceptRole) if info.url else None
+                box.addButton("Later", QMessageBox.ButtonRole.RejectRole)
+                box.exec()
+                if open_btn is not None and box.clickedButton() is open_btn and info.url:
+                    QDesktopServices.openUrl(QUrl(info.url))
+            else:
+                bubble.show_message(
+                    f"Update available: v{info.latest_version} (you have v{info.current_version}). Open Settings to view.",
+                    window.frameGeometry(),
+                    8500,
+                )
+        elif manual:
+            QMessageBox.information(window, "TinyTufan Updates", f"You're up to date (v{__version__}).")
+
+    notice_bridge.update_result.connect(on_update_result)
     notice_bridge.voice_notice.connect(
         lambda _code, msg: bubble.show_message(msg, window.frameGeometry(), 7000)
     )
@@ -625,6 +695,8 @@ def main(argv: list[str] | None = None) -> int:
     window.click_through_toggled.connect(set_click_through)
     window.window_walking_toggled.connect(set_window_walking)
     window.edge_climb_toggled.connect(set_edge_climb)
+    window.second_pet_toggled.connect(set_second_pet)
+    friend.hide_requested.connect(lambda: set_second_pet(False))
     window.skin_selected.connect(set_skin)
     window.outfit_selected.connect(set_outfit)
     window.feed_requested.connect(on_feed)
@@ -645,8 +717,10 @@ def main(argv: list[str] | None = None) -> int:
         settings.last_y = int(round(window.physics.y))
         persist_focus_state()
         window.stop_animation()
+        friend.stop()
         bubble.hide()
         tray.hide()
+        friend.close()
         window.close()
         voice.stop()
         storage.close()
@@ -660,8 +734,13 @@ def main(argv: list[str] | None = None) -> int:
     tray.show()
     window.show()
     window.start_animation()
+    if settings.second_pet_enabled:
+        friend.place_beside(window.physics.x, window.physics.y, float(window.width()), float(window.height()))
+        friend.start()
     monitor_timer.start()
     walk_timer.start()
+    if settings.update_check_enabled:
+        QTimer.singleShot(2500, lambda: run_update_check(settings, manual=False))
 
     def announce_startup() -> None:
         if storage.recovered_from_corruption:
