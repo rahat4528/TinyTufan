@@ -86,16 +86,42 @@ class Storage:
     def __init__(self, db_path: Path | str | None = None) -> None:
         self.db_path = Path(db_path) if db_path is not None else default_db_path()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(str(self.db_path))
-        self._conn.row_factory = sqlite3.Row
-        self._init_schema()
+        self.recovered_from_corruption = False
+        self._conn = self._open_and_init()
+
+    def _open_and_init(self) -> sqlite3.Connection:
+        try:
+            conn = sqlite3.connect(str(self.db_path))
+            conn.row_factory = sqlite3.Row
+            self._init_schema(conn)
+            return conn
+        except sqlite3.DatabaseError:
+            try:
+                conn.close()  # type: ignore[possibly-undefined]
+            except Exception:
+                pass
+            backup = self.db_path.with_suffix(self.db_path.suffix + ".corrupt")
+            try:
+                if backup.exists():
+                    backup.unlink()
+                self.db_path.rename(backup)
+            except OSError:
+                try:
+                    self.db_path.unlink()
+                except OSError:
+                    pass
+            self.recovered_from_corruption = True
+            conn = sqlite3.connect(str(self.db_path))
+            conn.row_factory = sqlite3.Row
+            self._init_schema(conn)
+            return conn
 
     def close(self) -> None:
         self._conn.close()
 
-    def _init_schema(self) -> None:
-        with self._conn:
-            self._conn.execute(
+    def _init_schema(self, conn: sqlite3.Connection) -> None:
+        with conn:
+            conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS settings (
                     key TEXT PRIMARY KEY,
@@ -103,7 +129,7 @@ class Storage:
                 )
                 """
             )
-            self._conn.execute(
+            conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS reminders (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -117,10 +143,10 @@ class Storage:
             # Safe migration for existing Phase 1-5 databases without recurrence column.
             cols = {
                 row["name"]
-                for row in self._conn.execute("PRAGMA table_info(reminders)").fetchall()
+                for row in conn.execute("PRAGMA table_info(reminders)").fetchall()
             }
             if "recurrence" not in cols:
-                self._conn.execute(
+                conn.execute(
                     "ALTER TABLE reminders ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'once'"
                 )
 

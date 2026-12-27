@@ -156,13 +156,15 @@ class PetPhysics:
         self.ensure_on_screen()
 
     def ensure_on_screen(self) -> None:
-        """Clamp position into an active monitor's available geometry."""
-        self.x, self.y, screen = clamp_position_to_screens(
-            self.x, self.y, self.width, self.height, self._screens
-        )
+        """Clamp position into an active monitor's available geometry (preserving paw ledge)."""
+        center_x = self.x + self.width * 0.5
+        center_y = self.y + self.height * 0.5
+        screen = pick_screen_for_point(center_x, center_y, self._screens)
+        max_x = max(screen.left, screen.right - self.width)
         floor_y = self._floor_y(screen)
-        if self.y > floor_y:
-            self.y = floor_y
+        self.x = max(screen.left, min(max_x, self.x))
+        self.y = max(screen.top, min(floor_y, self.y))
+        if self.y >= floor_y and self.vy > 0.0:
             self.vy = 0.0
 
     def _floor_y(self, screen: ScreenRect) -> float:
@@ -229,10 +231,16 @@ class PetPhysics:
             self.state = PetState.PERCHED
             self.ensure_on_screen()
 
-    def trigger_double_click_tumble(self, direction: float = 1.0) -> bool:
+    def trigger_double_click_tumble(
+        self,
+        direction: float = 1.0,
+        allow_from_drag: bool = False,
+    ) -> bool:
         """Double-clicking while perched makes Tufan tumble and get upset."""
-        if self.state != PetState.PERCHED:
+        allowed = (PetState.PERCHED, PetState.DRAGGED) if allow_from_drag else (PetState.PERCHED,)
+        if self.state not in allowed:
             return False
+        self._drag_samples.clear()
         self._tumble_dir = 1.0 if direction >= 0.0 else -1.0
         self.vx = self._tumble_dir * self.TUMBLE_HOP_VX
         self.vy = self.TUMBLE_HOP_VY

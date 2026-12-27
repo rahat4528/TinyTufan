@@ -91,9 +91,15 @@ class FeatureScheduler:
         # 1. Focus / break timer
         if self.focus_phase is not None and now >= self._focus_end:
             if self.focus_phase == "focus":
+                break_len = max(1, self._settings.break_minutes) * 60.0
                 events.append(BehaviorEvent("focus_done"))
-                self.focus_phase = "break"
-                self._focus_end = now + self._settings.break_minutes * 60.0
+                if woke_from_sleep and (now - self._focus_end) >= break_len:
+                    # Slept past both focus and break; finish cleanly instead of starting a stale break.
+                    self.focus_phase = None
+                    self._focus_end = 0.0
+                else:
+                    self.focus_phase = "break"
+                    self._focus_end = now + break_len
             else:
                 events.append(BehaviorEvent("break_done"))
                 self.focus_phase = None

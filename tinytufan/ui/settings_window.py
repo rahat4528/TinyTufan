@@ -236,7 +236,7 @@ class SettingsWindow(QDialog):
             english_voice_enabled=self._en_voice.isChecked(),
             bangla_voice_enabled=self._bn_voice.isChecked(),
             azure_speech_key=self._azure_key.text().strip(),
-            azure_speech_region=self._azure_region.text().strip(),
+            azure_speech_region=self._azure_region.text().strip().lower(),
             focus_minutes=self._focus_min.value(),
             break_minutes=self._break_min.value(),
             focus_quiet_mode=self._focus_quiet.isChecked(),

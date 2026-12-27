@@ -50,7 +50,13 @@ def sanitize_bangla_text(text: str, blocked_terms: Iterable[str] = ()) -> str:
             continue
         pattern = re.compile(re.escape(clean), re.IGNORECASE)
         result = pattern.sub("", result)
-    # Strip Windows-style file paths or executable filenames defensively
+    # Strip Windows-style file paths, UNC paths, executables, and common document/code filenames
     result = re.sub(r"[A-Za-z]:\\[^\s]+", "", result)
-    result = re.sub(r"\b[\w\-]+\.exe\b", "", result, flags=re.IGNORECASE)
+    result = re.sub(r"\\\\[^\s]+", "", result)
+    result = re.sub(
+        r"\b[\w\-]+\.(?:exe|dll|bat|cmd|ps1|py|js|ts|pdf|docx?|xlsx?|pptx?|txt|md|json|db|sqlite)\b",
+        "",
+        result,
+        flags=re.IGNORECASE,
+    )
     return re.sub(r"\s{2,}", " ", result).strip()

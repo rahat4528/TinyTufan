@@ -33,6 +33,7 @@ from tinytufan.pet.dialogue import (
     select_display_text,
 )
 from tinytufan.pet.moods import Mood, MoodEngine
+from tinytufan.pet.physics import pick_screen_for_point
 from tinytufan.storage.database import AppSettings, Storage
 from tinytufan.ui.apology_dialog import ApologyDialog
 from tinytufan.ui.game_panels import CatchMeDialog, GuessNumberDialog, RpsDialog
@@ -102,14 +103,27 @@ def main(argv: list[str] | None = None) -> int:
         if settings.language in ("bn", "both"):
             voice.speak(line.bn, "bn", blocked_terms=blocked_terms)
 
-    def hop_random() -> None:
+    def current_screen():
         screens = collect_screen_rects()
         if not screens:
+            return None
+        return pick_screen_for_point(
+            window.physics.x + window.width() * 0.5,
+            window.physics.y + window.height() * 0.5,
+            screens,
+        )
+
+    def hop_random() -> None:
+        scr = current_screen()
+        if scr is None:
             return
-        scr = screens[0]
         x = rng.uniform(scr.left + 20.0, max(scr.left + 20.0, scr.right - window.width() - 20.0))
         y = rng.uniform(scr.top + 20.0, max(scr.top + 20.0, scr.bottom - window.height() - 20.0))
         window.hop_to(x, y)
+
+    def stop_catch() -> None:
+        catch_game.stop()
+        catch_timer.stop()
 
     def catch_tick() -> None:
         if not catch_game.active:
@@ -123,8 +137,8 @@ def main(argv: list[str] | None = None) -> int:
                 dlg.refresh_status()
             say(BilingualLine("Time's up! I escaped this round.", "সময় শেষ! এই রাউন্ডে আমি বেঁচে গেলাম।"))
             return
-        screens = collect_screen_rects()
-        if screens:
+        scr = current_screen()
+        if scr is not None:
             cursor = QCursor.pos()
             new_pos = dodge_position(
                 window.physics.x,
@@ -133,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
                 float(window.height()),
                 float(cursor.x()),
                 float(cursor.y()),
-                screens[0],
+                scr,
                 rng=rng,
             )
             if new_pos is not None:
@@ -152,6 +166,13 @@ def main(argv: list[str] | None = None) -> int:
             return
 
         mood_engine.record_interaction()
+        existing = open_dialogs.get(kind)
+        if existing is not None and existing.isVisible():
+            existing.show()
+            existing.raise_()
+            existing.activateWindow()
+            return
+
         if kind == "rps":
             dlg = RpsDialog(window)
             dlg.message_emitted.connect(lambda en, bn: say(BilingualLine(en, bn)))
@@ -174,10 +195,6 @@ def main(argv: list[str] | None = None) -> int:
                 mood_engine.trigger_excited()
                 hop_random()
                 say(BilingualLine("Try to catch me!", "আমাকে ধরার চেষ্টা করো!"))
-
-            def stop_catch() -> None:
-                catch_game.stop()
-                catch_timer.stop()
 
             dlg.start_requested.connect(start_catch)
             dlg.stop_requested.connect(stop_catch)
@@ -226,6 +243,13 @@ def main(argv: list[str] | None = None) -> int:
             say(BilingualLine("Focus timer stopped.", "ফোকাস টাইমার বন্ধ করা হলো।"))
 
     def open_settings(reminders_tab: bool = False) -> None:
+        existing = open_dialogs.get("settings")
+        if isinstance(existing, SettingsWindow) and existing.isVisible():
+            if reminders_tab:
+                existing.open_reminders_tab()
+            existing.raise_()
+            existing.activateWindow()
+            return
         dlg = SettingsWindow(storage, settings, window)
         if reminders_tab:
             dlg.open_reminders_tab()
@@ -317,11 +341,11 @@ def main(argv: list[str] | None = None) -> int:
     window.focus_toggle_requested.connect(toggle_focus)
     window.language_selected.connect(set_language)
     window.mute_toggled.connect(set_muted)
-    window.hide_requested.connect(lambda: (bubble.hide(), window.hide()))
+    window.hide_requested.connect(lambda: (stop_catch(), bubble.hide(), window.hide()))
     window.game_requested.connect(open_game)
     window.mood_selected.connect(on_mood_selected)
     window.pet_clicked.connect(on_pet_clicked)
-    window.tumble_upset_triggered.connect(lambda: (persist_upset(True), say(pick_line(UPSET_LINES, rng))))
+    window.tumble_upset_triggered.connect(lambda: (stop_catch(), persist_upset(True), say(pick_line(UPSET_LINES, rng))))
     window.apologized.connect(lambda: (persist_upset(False), say(pick_line(FORGIVEN_LINES, rng))))
     window.apology_dialog_requested.connect(open_apology_dialog)
 
@@ -347,6 +371,15 @@ def main(argv: list[str] | None = None) -> int:
     monitor_timer.start()
 
     def announce_startup() -> None:
+        if storage.recovered_from_corruption:
+            say(
+                BilingualLine(
+                    "Your old settings database was damaged, so I backed it up and started fresh.",
+                    "আগের সেটিংস ফাইল নষ্ট হয়েছিল, তাই ব্যাকআপ রেখে নতুন করে শুরু করেছি।",
+                ),
+                duration_ms=8000,
+            )
+            return
         missed = storage.list_missed_reminders()
         if missed:
             titles = ", ".join(r.text for r in missed[:3])

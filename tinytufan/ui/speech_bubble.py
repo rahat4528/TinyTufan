@@ -63,8 +63,10 @@ class SpeechBubble(QWidget):
         clean = text.strip()
         if not clean:
             return
+        max_chars = 360
+        if len(clean) > max_chars:
+            clean = clean[: max_chars - 1].rstrip() + "…"
         self._label.setText(clean)
-        self.adjustSize()
 
         screen = QGuiApplication.screenAt(anchor_rect.center()) or QGuiApplication.primaryScreen()
         if screen is not None:
@@ -72,7 +74,12 @@ class SpeechBubble(QWidget):
         else:
             avail = QRect(0, 0, 1920, 1040)
 
-        # Prefer above-left or above-right of Tufan; flip below if near the top edge.
+        max_w = max(160, min(280, avail.width() - 48))
+        self._label.setMaximumWidth(max_w)
+        self._label.setMaximumHeight(max(80, avail.height() - 64))
+        self.adjustSize()
+
+        # Prefer above Tufan; flip below if near the top edge.
         x = anchor_rect.center().x() - self.width() // 2
         y = anchor_rect.top() - self.height() + 6
         if y < avail.top() + 8:

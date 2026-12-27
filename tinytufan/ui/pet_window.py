@@ -89,6 +89,7 @@ class PetWindow(QWidget):
             self._animator.mood = Mood.UPSET
         self._dragging = False
         self._drag_moved = False
+        self._state_before_press = PetState.PERCHED
         self._drag_offset = QPoint(0, 0)
         self._focus_active = False
         self._language = "both"
@@ -212,6 +213,7 @@ class PetWindow(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             self._dragging = True
             self._drag_moved = False
+            self._state_before_press = self._physics.state
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             self._drag_offset = event.globalPosition().toPoint() - self.pos()
             self._physics.start_drag(self._clock())
@@ -244,14 +246,23 @@ class PetWindow(QWidget):
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802 (Qt override)
         if event.button() == Qt.MouseButton.LeftButton:
+            was_dragging = self._dragging
             self._dragging = False
             self.unsetCursor()
             direction = -1.0 if event.position().x() > self.width() * 0.5 else 1.0
-            if self._physics.trigger_double_click_tumble(direction=direction):
+            # In Qt, mousePressEvent fires right before mouseDoubleClickEvent and sets DRAGGED.
+            can_tumble = self._state_before_press == PetState.PERCHED
+            if can_tumble and self._physics.trigger_double_click_tumble(
+                direction=direction, allow_from_drag=True
+            ):
                 self._mood_engine.trigger_upset()
                 self._animator.state = self._physics.state
                 self._animator.mood = Mood.UPSET
                 self.tumble_upset_triggered.emit()
+            elif was_dragging:
+                # Never leave Tufan stuck in DRAGGED if double-click wasn't allowed.
+                self._physics.state = self._state_before_press
+                self._animator.state = self._state_before_press
             event.accept()
             return
         super().mouseDoubleClickEvent(event)

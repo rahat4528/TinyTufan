@@ -60,15 +60,23 @@ def scale_pcm_wav_volume(wav_data: bytes, volume: int) -> bytes:
         return wav_data
 
 
+class AzureAuthError(RuntimeError):
+    """Raised when Azure Speech rejects the user's API key or region (HTTP 401/403)."""
+
+
 def synthesize_azure_bangla(
     text: str,
     api_key: str,
     region: str,
     timeout: float = 8.0,
 ) -> bytes | None:
-    """Fetch WAV audio for Bangla text from Azure Speech REST API."""
+    """Fetch WAV audio for Bangla text from Azure Speech REST API.
+
+    Raises AzureAuthError on HTTP 401/403 so callers can report a clear message.
+    Returns None on missing credentials or transient network/server errors.
+    """
     key = api_key.strip()
-    reg = region.strip()
+    reg = region.strip().lower()
     if not key or not reg or not text.strip():
         return None
 
@@ -89,6 +97,11 @@ def synthesize_azure_bangla(
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status == 200:
                 return resp.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            logger.warning("Bangla TTS rejected key/region (HTTP %s).", exc.code)
+            raise AzureAuthError(f"HTTP {exc.code}") from exc
+        logger.warning("Bangla TTS HTTP error: %s", exc.code)
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         logger.warning("Bangla TTS request failed: %s", exc)
     return None
@@ -251,11 +264,18 @@ class VoiceEngine:
             elif lang == "bn":
                 wav = self._cache.get(BANGLA_VOICE_NAME, text)
                 if wav is None:
-                    wav = self._bangla_synth(
-                        text,
-                        cfg.azure_speech_key,
-                        cfg.azure_speech_region,
-                    )
+                    try:
+                        wav = self._bangla_synth(
+                            text,
+                            cfg.azure_speech_key,
+                            cfg.azure_speech_region,
+                        )
+                    except AzureAuthError:
+                        self._notify_once(
+                            "auth_error",
+                            "Azure rejected your Bangla speech key or region. Check Settings. Showing text only.",
+                        )
+                        continue
                     if wav:
                         self._cache.put(BANGLA_VOICE_NAME, text, wav)
                     else:
