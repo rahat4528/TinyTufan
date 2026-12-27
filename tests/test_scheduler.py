@@ -18,19 +18,28 @@ class FakeClock:
         self.t += seconds
 
 
+def _advance_awake(clk: FakeClock, sched: FeatureScheduler, seconds: float) -> list:
+    events = []
+    remaining = seconds
+    while remaining > 0:
+        step = min(60.0, remaining)
+        clk.advance(step)
+        events.extend(sched.poll())
+        remaining -= step
+    return events
+
+
 def test_focus_timer_and_break_transitions() -> None:
     clk = FakeClock()
     sched = FeatureScheduler(AppSettings(focus_minutes=25, break_minutes=5), clk)
     sched.start_focus()
     assert sched.focus_phase == "focus"
 
-    clk.advance(25 * 60)
-    events = sched.poll()
+    events = _advance_awake(clk, sched, 25 * 60)
     assert [e.kind for e in events] == ["focus_done"]
     assert sched.focus_phase == "break"
 
-    clk.advance(5 * 60)
-    events = sched.poll()
+    events = _advance_awake(clk, sched, 5 * 60)
     assert [e.kind for e in events] == ["break_done"]
     assert sched.focus_phase is None
 
@@ -50,8 +59,8 @@ def test_water_and_battery_alerts_fire_once_per_threshold() -> None:
     assert sched.poll(battery=full) == []
 
     # Water alert fires after 60 min
-    clk.advance(60 * 60)
-    assert [e.kind for e in sched.poll()] == ["water"]
+    events = _advance_awake(clk, sched, 60 * 60)
+    assert [e.kind for e in events] == ["water"]
 
 
 def test_app_comment_respects_10_minute_cooldown() -> None:
@@ -64,7 +73,7 @@ def test_app_comment_respects_10_minute_cooldown() -> None:
     clk.advance(60)
     assert sched.poll(active_process="chrome.exe") == []
 
-    clk.advance(10 * 60)
+    _advance_awake(clk, sched, 10 * 60 - 60)
     later = sched.poll(active_process="chrome.exe")
     assert [e.kind for e in later] == ["app_comment"]
 

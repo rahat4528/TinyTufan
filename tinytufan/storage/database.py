@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import sqlite3
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -34,10 +34,11 @@ class AppSettings:
     voice_muted: bool = False
     english_voice_enabled: bool = True
     bangla_voice_enabled: bool = True
-    azure_speech_key: str = ""         # User-supplied only; never bundled
+    azure_speech_key: str = ""         # Encrypted via DPAPI at rest; never bundled
     azure_speech_region: str = ""      # e.g., "southeastasia"
     focus_minutes: int = 25
     break_minutes: int = 5
+    focus_quiet_mode: bool = True      # Suppress app comments during active focus
     water_interval_minutes: int = 60
     battery_low_percent: int = 20
     battery_full_percent: int = 100
@@ -49,12 +50,13 @@ class AppSettings:
 
 @dataclass(frozen=True)
 class Reminder:
-    """A scheduled reminder persisted in SQLite."""
+    """A one-time or daily reminder persisted in SQLite."""
 
     id: int
     text: str
-    due_at: str        # ISO-8601 local timestamp
+    due_at: str               # ISO-8601 local timestamp
     completed: bool = False
+    recurrence: str = "once"  # "once" or "daily"
 
 
 _BOOL_FIELDS = {
@@ -62,6 +64,7 @@ _BOOL_FIELDS = {
     "voice_muted",
     "english_voice_enabled",
     "bangla_voice_enabled",
+    "focus_quiet_mode",
     "app_comments_enabled",
     "start_with_windows",
     "is_upset",
@@ -106,10 +109,20 @@ class Storage:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     text TEXT NOT NULL,
                     due_at TEXT NOT NULL,
-                    completed INTEGER NOT NULL DEFAULT 0
+                    completed INTEGER NOT NULL DEFAULT 0,
+                    recurrence TEXT NOT NULL DEFAULT 'once'
                 )
                 """
             )
+            # Safe migration for existing Phase 1-5 databases without recurrence column.
+            cols = {
+                row["name"]
+                for row in self._conn.execute("PRAGMA table_info(reminders)").fetchall()
+            }
+            if "recurrence" not in cols:
+                self._conn.execute(
+                    "ALTER TABLE reminders ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'once'"
+                )
 
     def load_settings(self) -> AppSettings:
         """Load settings merged over defaults."""
@@ -147,29 +160,37 @@ class Storage:
                  for k, v in payload.items()],
             )
 
-    def add_reminder(self, text: str, due_at: datetime | str) -> Reminder:
-        """Create and persist a new reminder."""
+    def add_reminder(
+        self,
+        text: str,
+        due_at: datetime | str,
+        recurrence: str = "once",
+    ) -> Reminder:
+        """Create and persist a one-time or daily reminder."""
         clean_text = text.strip()
         if not clean_text:
             raise ValueError("Reminder text cannot be empty.")
+        rec = recurrence.strip().lower()
+        if rec not in ("once", "daily"):
+            rec = "once"
         due_str = due_at.isoformat(timespec="seconds") if isinstance(due_at, datetime) else str(due_at)
         with self._conn:
             cur = self._conn.execute(
-                "INSERT INTO reminders (text, due_at, completed) VALUES (?, ?, 0)",
-                (clean_text, due_str),
+                "INSERT INTO reminders (text, due_at, completed, recurrence) VALUES (?, ?, 0, ?)",
+                (clean_text, due_str, rec),
             )
             rid = int(cur.lastrowid)
-        return Reminder(id=rid, text=clean_text, due_at=due_str, completed=False)
+        return Reminder(id=rid, text=clean_text, due_at=due_str, completed=False, recurrence=rec)
 
     def list_reminders(self, include_completed: bool = False) -> list[Reminder]:
         """Return reminders ordered by due time."""
         if include_completed:
             rows = self._conn.execute(
-                "SELECT id, text, due_at, completed FROM reminders ORDER BY due_at ASC, id ASC"
+                "SELECT id, text, due_at, completed, recurrence FROM reminders ORDER BY due_at ASC, id ASC"
             ).fetchall()
         else:
             rows = self._conn.execute(
-                "SELECT id, text, due_at, completed FROM reminders WHERE completed = 0 ORDER BY due_at ASC, id ASC"
+                "SELECT id, text, due_at, completed, recurrence FROM reminders WHERE completed = 0 ORDER BY due_at ASC, id ASC"
             ).fetchall()
         return [
             Reminder(
@@ -177,9 +198,43 @@ class Storage:
                 text=str(r["text"]),
                 due_at=str(r["due_at"]),
                 completed=bool(r["completed"]),
+                recurrence=str(r["recurrence"] or "once"),
             )
             for r in rows
         ]
+
+    def list_missed_reminders(self, now: datetime | None = None) -> list[Reminder]:
+        """Return active reminders whose due_at is already in the past."""
+        cutoff = now or datetime.now()
+        missed: list[Reminder] = []
+        for r in self.list_reminders(include_completed=False):
+            try:
+                due = datetime.fromisoformat(r.due_at)
+            except ValueError:
+                continue
+            if due <= cutoff:
+                missed.append(r)
+        return missed
+
+    def advance_daily_reminder(self, reminder_id: int, now: datetime | None = None) -> None:
+        """Advance a daily reminder to the next future day at the same time."""
+        ref = now or datetime.now()
+        row = self._conn.execute(
+            "SELECT due_at FROM reminders WHERE id = ?", (reminder_id,)
+        ).fetchone()
+        if row is None:
+            return
+        try:
+            due = datetime.fromisoformat(str(row["due_at"]))
+        except ValueError:
+            return
+        while due <= ref:
+            due += timedelta(days=1)
+        with self._conn:
+            self._conn.execute(
+                "UPDATE reminders SET due_at = ? WHERE id = ?",
+                (due.isoformat(timespec="seconds"), reminder_id),
+            )
 
     def mark_reminder_completed(self, reminder_id: int) -> None:
         with self._conn:
