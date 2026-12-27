@@ -1,0 +1,251 @@
+"""Warm-styled Settings and Reminders window for TinyTufan."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from PySide6.QtCore import QDateTime, Signal
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDateTimeEdit,
+    QDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QSpinBox,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from tinytufan.storage.database import AppSettings, Storage
+from tinytufan.ui.speech_bubble import choose_bilingual_font
+
+
+class SettingsWindow(QDialog):
+    """Configures TinyTufan preferences, privacy-disclosed Azure Bangla voice, and reminders."""
+
+    settings_saved = Signal(AppSettings)
+
+    def __init__(
+        self,
+        storage: Storage,
+        settings: AppSettings,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._storage = storage
+        self._settings = settings
+
+        self.setWindowTitle("TinyTufan Settings")
+        self.setMinimumWidth(420)
+        self.setStyleSheet(
+            "QDialog { background: #FFF8EE; color: #3B2416; }"
+            "QTabWidget::pane { border: 1.5px solid #E0B992; border-radius: 8px; background: #FFFDF9; }"
+            "QTabBar::tab { background: #F2E2CF; color: #3B2416; padding: 6px 14px; border-top-left-radius: 6px; border-top-right-radius: 6px; margin-right: 2px; }"
+            "QTabBar::tab:selected { background: #E58A3E; color: #FFFFFF; font-weight: 600; }"
+            "QLineEdit, QSpinBox, QComboBox, QDateTimeEdit, QListWidget { background: #FFFFFF; border: 1.2px solid #D7A06A; border-radius: 6px; padding: 4px; }"
+            "QPushButton { background: #E58A3E; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 14px; font-weight: 600; }"
+            "QPushButton:hover { background: #D2762B; }"
+        )
+        font = choose_bilingual_font(9)
+        self.setFont(font)
+
+        tabs = QTabWidget(self)
+        tabs.addTab(self._build_general_tab(), "General & Voice")
+        tabs.addTab(self._build_timers_tab(), "Timers & Alerts")
+        tabs.addTab(self._build_reminders_tab(), "Reminders")
+
+        save_btn = QPushButton("Save", self)
+        save_btn.clicked.connect(self._on_save)
+        close_btn = QPushButton("Close", self)
+        close_btn.setStyleSheet("background: #C9B29B; color: #3B2416;")
+        close_btn.clicked.connect(self.reject)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        buttons.addWidget(close_btn)
+        buttons.addWidget(save_btn)
+
+        root = QVBoxLayout(self)
+        root.addWidget(tabs)
+        root.addLayout(buttons)
+
+        self._load_values(settings)
+        self._refresh_reminders()
+
+    def _build_general_tab(self) -> QWidget:
+        tab = QWidget(self)
+        form = QFormLayout(tab)
+
+        self._lang = QComboBox(tab)
+        self._lang.addItem("English + Bangla", "both")
+        self._lang.addItem("English only", "en")
+        self._lang.addItem("Bangla only (বাংলা)", "bn")
+        form.addRow("Language:", self._lang)
+
+        self._voice_enabled = QCheckBox("Enable voice", tab)
+        self._en_voice = QCheckBox("English offline male voice (Windows SAPI)", tab)
+        self._bn_voice = QCheckBox("Bangla online voice (Azure bn-BD-PradeepNeural)", tab)
+        form.addRow(self._voice_enabled)
+        form.addRow(self._en_voice)
+        form.addRow(self._bn_voice)
+
+        self._azure_key = QLineEdit(tab)
+        self._azure_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self._azure_key.setPlaceholderText("Enter your own Azure Speech key")
+        form.addRow("Azure Speech Key:", self._azure_key)
+
+        self._azure_region = QLineEdit(tab)
+        self._azure_region.setPlaceholderText("e.g. southeastasia")
+        form.addRow("Azure Region:", self._azure_region)
+
+        self._start_with_win = QCheckBox("Start TinyTufan with Windows", tab)
+        form.addRow(self._start_with_win)
+
+        privacy_note = QLabel(
+            "Privacy: No keylogging or screenshots. Only the active app's process name "
+            "is read locally. The only network use is Bangla speech, which sends only "
+            "the text to be spoken—never app or file names.",
+            tab,
+        )
+        privacy_note.setWordWrap(True)
+        privacy_note.setStyleSheet("color: #6B442A; background: #FDF0DF; border-radius: 6px; padding: 6px;")
+        form.addRow(privacy_note)
+        return tab
+
+    def _build_timers_tab(self) -> QWidget:
+        tab = QWidget(self)
+        form = QFormLayout(tab)
+
+        self._focus_min = QSpinBox(tab)
+        self._focus_min.setRange(1, 180)
+        form.addRow("Focus duration (min):", self._focus_min)
+
+        self._break_min = QSpinBox(tab)
+        self._break_min.setRange(1, 60)
+        form.addRow("Break duration (min):", self._break_min)
+
+        self._water_min = QSpinBox(tab)
+        self._water_min.setRange(5, 240)
+        form.addRow("Water alert every (min):", self._water_min)
+
+        self._bat_low = QSpinBox(tab)
+        self._bat_low.setRange(5, 50)
+        form.addRow("Low battery alert (%):", self._bat_low)
+
+        self._bat_full = QSpinBox(tab)
+        self._bat_full.setRange(80, 100)
+        form.addRow("Full battery alert (%):", self._bat_full)
+
+        self._app_comments = QCheckBox("Comment on active app category", tab)
+        form.addRow(self._app_comments)
+
+        self._app_cooldown = QSpinBox(tab)
+        self._app_cooldown.setRange(1, 120)
+        form.addRow("App comment cooldown (min):", self._app_cooldown)
+        return tab
+
+    def _build_reminders_tab(self) -> QWidget:
+        tab = QWidget(self)
+        layout = QVBoxLayout(tab)
+
+        self._reminder_text = QLineEdit(tab)
+        self._reminder_text.setPlaceholderText("Reminder text...")
+        self._reminder_due = QDateTimeEdit(tab)
+        self._reminder_due.setCalendarPopup(True)
+        default_due = datetime.now() + timedelta(minutes=30)
+        self._reminder_due.setDateTime(
+            QDateTime(default_due.year, default_due.month, default_due.day, default_due.hour, default_due.minute, 0)
+        )
+
+        add_btn = QPushButton("Add Reminder", tab)
+        add_btn.clicked.connect(self._on_add_reminder)
+
+        row = QHBoxLayout()
+        row.addWidget(self._reminder_due)
+        row.addWidget(add_btn)
+
+        self._reminder_list = QListWidget(tab)
+        del_btn = QPushButton("Delete Selected", tab)
+        del_btn.setStyleSheet("background: #C96A4B; color: #FFFFFF;")
+        del_btn.clicked.connect(self._on_delete_reminder)
+
+        layout.addWidget(self._reminder_text)
+        layout.addLayout(row)
+        layout.addWidget(self._reminder_list)
+        layout.addWidget(del_btn)
+        return tab
+
+    def _load_values(self, s: AppSettings) -> None:
+        idx = self._lang.findData(s.language)
+        self._lang.setCurrentIndex(max(0, idx))
+        self._voice_enabled.setChecked(s.voice_enabled)
+        self._en_voice.setChecked(s.english_voice_enabled)
+        self._bn_voice.setChecked(s.bangla_voice_enabled)
+        self._azure_key.setText(s.azure_speech_key)
+        self._azure_region.setText(s.azure_speech_region)
+        self._start_with_win.setChecked(s.start_with_windows)
+
+        self._focus_min.setValue(s.focus_minutes)
+        self._break_min.setValue(s.break_minutes)
+        self._water_min.setValue(s.water_interval_minutes)
+        self._bat_low.setValue(s.battery_low_percent)
+        self._bat_full.setValue(s.battery_full_percent)
+        self._app_comments.setChecked(s.app_comments_enabled)
+        self._app_cooldown.setValue(s.app_comment_cooldown_minutes)
+
+    def _collect_settings(self) -> AppSettings:
+        return AppSettings(
+            language=str(self._lang.currentData()),
+            voice_enabled=self._voice_enabled.isChecked(),
+            english_voice_enabled=self._en_voice.isChecked(),
+            bangla_voice_enabled=self._bn_voice.isChecked(),
+            azure_speech_key=self._azure_key.text().strip(),
+            azure_speech_region=self._azure_region.text().strip(),
+            focus_minutes=self._focus_min.value(),
+            break_minutes=self._break_min.value(),
+            water_interval_minutes=self._water_min.value(),
+            battery_low_percent=self._bat_low.value(),
+            battery_full_percent=self._bat_full.value(),
+            app_comment_cooldown_minutes=self._app_cooldown.value(),
+            app_comments_enabled=self._app_comments.isChecked(),
+            start_with_windows=self._start_with_win.isChecked(),
+        )
+
+    def _on_save(self) -> None:
+        updated = self._collect_settings()
+        self._storage.save_settings(updated)
+        self._settings = updated
+        self.settings_saved.emit(updated)
+        self.accept()
+
+    def _refresh_reminders(self) -> None:
+        self._reminder_list.clear()
+        for r in self._storage.list_reminders(include_completed=False):
+            item = QListWidgetItem(f"[{r.due_at.replace('T', ' ')}] {r.text}")
+            item.setData(1, r.id)
+            self._reminder_list.addItem(item)
+
+    def _on_add_reminder(self) -> None:
+        text = self._reminder_text.text().strip()
+        if not text:
+            return
+        due_py = self._reminder_due.dateTime().toPython()
+        self._storage.add_reminder(text, due_py)
+        self._reminder_text.clear()
+        self._refresh_reminders()
+
+    def _on_delete_reminder(self) -> None:
+        item = self._reminder_list.currentItem()
+        if item is None:
+            return
+        rid = item.data(1)
+        if isinstance(rid, int):
+            self._storage.delete_reminder(rid)
+            self._refresh_reminders()

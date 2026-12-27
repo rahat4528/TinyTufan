@@ -1,15 +1,53 @@
-"""Application bootstrap tying together single-instance guard, pet window, and tray."""
+"""Application bootstrap tying together state, voice, monitors, games, UI, and storage."""
 
 from __future__ import annotations
 
+import random
 import sys
+import time
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QDialog
 
 from tinytufan import __app_name__
+from tinytufan.app.autostart import set_start_with_windows
 from tinytufan.app.single_instance import SingleInstanceGuard
-from tinytufan.ui.pet_window import PetWindow
+from tinytufan.features.scheduler import FeatureScheduler
+from tinytufan.games.logic import CatchMeGame
+from tinytufan.monitors.system import read_active_process_name, read_battery_status
+from tinytufan.pet.dialogue import (
+    BATTERY_FULL_LINES,
+    BATTERY_LOW_LINES,
+    FOCUS_BREAK_LINES,
+    FOCUS_START_LINES,
+    FORGIVEN_LINES,
+    GREETING_LINES,
+    UPSET_LINES,
+    WATER_LINES,
+    BilingualLine,
+    pick_app_comment,
+    pick_line,
+    select_display_text,
+)
+from tinytufan.storage.database import AppSettings, Storage
+from tinytufan.ui.apology_dialog import ApologyDialog
+from tinytufan.ui.game_panels import CatchMeDialog, GuessNumberDialog, RpsDialog
+from tinytufan.ui.pet_window import PetWindow, collect_screen_rects
+from tinytufan.ui.settings_window import SettingsWindow
+from tinytufan.ui.speech_bubble import SpeechBubble
 from tinytufan.ui.tray import TrayController
+from tinytufan.voice.base import VoiceSettings
+from tinytufan.voice.engine import VoiceEngine
+
+
+def _to_voice_settings(s: AppSettings) -> VoiceSettings:
+    return VoiceSettings(
+        voice_enabled=s.voice_enabled,
+        english_voice_enabled=s.english_voice_enabled,
+        bangla_voice_enabled=s.bangla_voice_enabled,
+        azure_speech_key=s.azure_speech_key,
+        azure_speech_region=s.azure_speech_region,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -21,16 +59,172 @@ def main(argv: list[str] | None = None) -> int:
     if not guard.acquire():
         return 0
 
+    storage = Storage()
+    settings = storage.load_settings()
+    voice = VoiceEngine(settings=_to_voice_settings(settings))
+    scheduler = FeatureScheduler(settings=settings, clock=time.monotonic)
+    catch_game = CatchMeGame(target_catches=5)
+    rng = random.Random()
+
     window = PetWindow()
+    bubble = SpeechBubble()
     tray = TrayController(parent=app)
 
+    open_dialogs: dict[str, QDialog] = {}
+
+    def say(line: BilingualLine, blocked_terms: tuple[str, ...] = (), duration_ms: int = 5500) -> None:
+        bubble.show_message(select_display_text(line, settings.language), window.frameGeometry(), duration_ms)
+        if settings.language in ("en", "both"):
+            voice.speak(line.en, "en")
+        if settings.language in ("bn", "both"):
+            voice.speak(line.bn, "bn", blocked_terms=blocked_terms)
+
+    def hop_random() -> None:
+        screens = collect_screen_rects()
+        if not screens:
+            return
+        scr = screens[0]
+        x = rng.uniform(scr.left + 20.0, max(scr.left + 20.0, scr.right - window.width() - 20.0))
+        y = rng.uniform(scr.top + 20.0, max(scr.top + 20.0, scr.bottom - window.height() - 20.0))
+        window.hop_to(x, y)
+
+    catch_timer = QTimer(app)
+    catch_timer.setInterval(1300)
+    catch_timer.timeout.connect(hop_random)
+
+    def open_game(kind: str) -> None:
+        if kind == "rps":
+            dlg = RpsDialog(window)
+            dlg.message_emitted.connect(lambda en, bn: say(BilingualLine(en, bn)))
+            open_dialogs["rps"] = dlg
+            dlg.show()
+        elif kind == "guess":
+            dlg = GuessNumberDialog(window)
+            dlg.message_emitted.connect(lambda en, bn: say(BilingualLine(en, bn)))
+            open_dialogs["guess"] = dlg
+            dlg.show()
+        elif kind == "catch":
+            dlg = CatchMeDialog(catch_game, window)
+
+            def start_catch() -> None:
+                catch_game.start()
+                catch_timer.start()
+                hop_random()
+                say(BilingualLine("Try to catch me!", "আমাকে ধরার চেষ্টা করো!"))
+
+            def stop_catch() -> None:
+                catch_game.stop()
+                catch_timer.stop()
+
+            dlg.start_requested.connect(start_catch)
+            dlg.stop_requested.connect(stop_catch)
+            dlg.finished.connect(stop_catch)
+            open_dialogs["catch"] = dlg
+            dlg.show()
+
+    def on_pet_clicked() -> None:
+        if not catch_game.active:
+            return
+        won = catch_game.record_catch()
+        dlg = open_dialogs.get("catch")
+        if won:
+            catch_timer.stop()
+            if isinstance(dlg, CatchMeDialog):
+                dlg.refresh_status("You caught me! Great reflexes!")
+            say(BilingualLine("You caught me! Great reflexes!", "ধরে ফেলেছো! দারুণ রিফ্লেক্স!"))
+        else:
+            if isinstance(dlg, CatchMeDialog):
+                dlg.refresh_status()
+            hop_random()
+
+    def toggle_focus() -> None:
+        if scheduler.focus_phase is None:
+            scheduler.start_focus()
+            window.set_focus_active(True)
+            tray.set_focus_active(True)
+            say(pick_line(FOCUS_START_LINES, rng))
+        else:
+            scheduler.stop_focus()
+            window.set_focus_active(False)
+            tray.set_focus_active(False)
+            say(BilingualLine("Focus timer stopped.", "ফোকাস টাইমার বন্ধ করা হলো।"))
+
+    def open_settings() -> None:
+        dlg = SettingsWindow(storage, settings, window)
+
+        def on_saved(updated: AppSettings) -> None:
+            nonlocal settings
+            old_autostart = settings.start_with_windows
+            settings = updated
+            scheduler.update_settings(updated)
+            voice.update_settings(_to_voice_settings(updated))
+            if updated.start_with_windows != old_autostart:
+                set_start_with_windows(updated.start_with_windows)
+
+        dlg.settings_saved.connect(on_saved)
+        open_dialogs["settings"] = dlg
+        dlg.show()
+
+    def open_apology_dialog() -> None:
+        dlg = ApologyDialog(window)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            window.accept_apology()
+
+    monitor_timer = QTimer(app)
+    monitor_timer.setInterval(5000)
+
+    def poll_monitors() -> None:
+        battery = read_battery_status()
+        proc = read_active_process_name()
+        reminders = storage.list_reminders(include_completed=False)
+        events = scheduler.poll(battery=battery, active_process=proc, reminders=reminders)
+        for ev in events:
+            if ev.kind == "focus_done":
+                say(pick_line(FOCUS_BREAK_LINES, rng))
+            elif ev.kind == "break_done":
+                window.set_focus_active(False)
+                tray.set_focus_active(False)
+                say(BilingualLine("Break is over! Ready for another round?", "বিরতি শেষ! আবার শুরু করবে নাকি?"))
+            elif ev.kind == "water":
+                say(pick_line(WATER_LINES, rng))
+            elif ev.kind == "battery_low":
+                say(pick_line(BATTERY_LOW_LINES, rng))
+            elif ev.kind == "battery_full":
+                say(pick_line(BATTERY_FULL_LINES, rng))
+            elif ev.kind == "app_comment":
+                blocked = (ev.detail, ev.detail.removesuffix(".exe")) if ev.detail else ()
+                say(pick_app_comment(ev.detail, rng), blocked_terms=blocked)
+            elif ev.kind == "reminder":
+                say(BilingualLine(f"Reminder: {ev.detail}", f"মনে করিয়ে দিচ্ছি: {ev.detail}"))
+                if ev.reminder_id is not None:
+                    storage.mark_reminder_completed(ev.reminder_id)
+
+    monitor_timer.timeout.connect(poll_monitors)
+
+    # Wire signals
     guard.activation_requested.connect(window.bring_to_front)
     tray.show_requested.connect(window.bring_to_front)
+    tray.settings_requested.connect(open_settings)
+    tray.focus_toggle_requested.connect(toggle_focus)
+    tray.game_requested.connect(open_game)
+
+    window.settings_requested.connect(open_settings)
+    window.focus_toggle_requested.connect(toggle_focus)
+    window.game_requested.connect(open_game)
+    window.pet_clicked.connect(on_pet_clicked)
+    window.tumble_upset_triggered.connect(lambda: say(pick_line(UPSET_LINES, rng)))
+    window.apologized.connect(lambda: say(pick_line(FORGIVEN_LINES, rng)))
+    window.apology_dialog_requested.connect(open_apology_dialog)
 
     def quit_app() -> None:
+        monitor_timer.stop()
+        catch_timer.stop()
         window.stop_animation()
+        bubble.hide()
         tray.hide()
         window.close()
+        voice.stop()
+        storage.close()
         guard.release()
         app.quit()
 
@@ -41,5 +235,8 @@ def main(argv: list[str] | None = None) -> int:
     tray.show()
     window.show()
     window.start_animation()
+    monitor_timer.start()
+
+    QTimer.singleShot(600, lambda: say(pick_line(GREETING_LINES, rng)))
 
     return app.exec()

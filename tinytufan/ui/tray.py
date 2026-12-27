@@ -18,7 +18,6 @@ def build_tray_icon(size: int = 64) -> QIcon:
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     frame = CatAnimator().current_frame()
-    # Slight zoom so Tufan reads clearly inside the 16–32 px system tray slot.
     target = QRectF(-size * 0.14, -size * 0.05, size * 1.28, size * 1.48)
     CatPainter().paint(painter, target, frame)
     painter.end()
@@ -27,9 +26,12 @@ def build_tray_icon(size: int = 64) -> QIcon:
 
 
 class TrayController(QObject):
-    """Owns the system tray icon and ensures Tufan can always be restored or quit."""
+    """Owns the system tray icon and ensures Tufan can always be restored, configured, or quit."""
 
     show_requested = Signal()
+    settings_requested = Signal()
+    focus_toggle_requested = Signal()
+    game_requested = Signal(str)
     quit_requested = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
@@ -41,6 +43,24 @@ class TrayController(QObject):
         self._show_action = QAction("Show Tufan", self._menu)
         self._show_action.triggered.connect(self.show_requested.emit)
         self._menu.addAction(self._show_action)
+
+        games_menu = self._menu.addMenu("Games")
+        for key, label in (
+            ("rps", "Rock Paper Scissors"),
+            ("guess", "Guess My Number"),
+            ("catch", "Catch Me!"),
+        ):
+            act = QAction(label, games_menu)
+            act.triggered.connect(lambda _=False, k=key: self.game_requested.emit(k))
+            games_menu.addAction(act)
+
+        self._focus_action = QAction("Start Focus Timer", self._menu)
+        self._focus_action.triggered.connect(self.focus_toggle_requested.emit)
+        self._menu.addAction(self._focus_action)
+
+        settings_action = QAction("Settings && Reminders...", self._menu)
+        settings_action.triggered.connect(self.settings_requested.emit)
+        self._menu.addAction(settings_action)
 
         self._menu.addSeparator()
 
@@ -58,6 +78,9 @@ class TrayController(QObject):
     @property
     def menu(self) -> QMenu:
         return self._menu
+
+    def set_focus_active(self, active: bool) -> None:
+        self._focus_action.setText("Stop Focus Timer" if active else "Start Focus Timer")
 
     def show(self) -> None:
         if QSystemTrayIcon.isSystemTrayAvailable():

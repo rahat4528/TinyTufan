@@ -36,6 +36,13 @@ class PetWindow(QWidget):
     """Transparent frameless window hosting Tufan, physics, drag, and animations."""
 
     quit_requested = Signal()
+    tumble_upset_triggered = Signal()
+    apologized = Signal()
+    apology_dialog_requested = Signal()
+    settings_requested = Signal()
+    focus_toggle_requested = Signal()
+    game_requested = Signal(str)
+    pet_clicked = Signal()
 
     FRAME_INTERVAL_MS = 16  # ~60 FPS
 
@@ -71,7 +78,9 @@ class PetWindow(QWidget):
             screens=screens,
         )
         self._dragging = False
+        self._drag_moved = False
         self._drag_offset = QPoint(0, 0)
+        self._focus_active = False
 
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -89,6 +98,9 @@ class PetWindow(QWidget):
     def physics(self) -> PetPhysics:
         return self._physics
 
+    def set_focus_active(self, active: bool) -> None:
+        self._focus_active = active
+
     def _connect_screen_signals(self) -> None:
         app = QGuiApplication.instance()
         if isinstance(app, QGuiApplication):
@@ -102,9 +114,7 @@ class PetWindow(QWidget):
         screen.logicalDotsPerInchChanged.connect(self._on_screens_changed)
 
     def _on_screens_changed(self, *args) -> None:
-        app = QGuiApplication.instance()
-        if isinstance(app, QGuiApplication) and args:
-            # Watch newly added screen if signal passed one.
+        if args:
             candidate = args[0]
             if hasattr(candidate, "availableGeometryChanged"):
                 self._watch_screen(candidate)
@@ -114,17 +124,14 @@ class PetWindow(QWidget):
             self.move(int(round(self._physics.x)), int(round(self._physics.y)))
 
     def start_animation(self) -> None:
-        """Begin the animation & physics loop."""
         self._last_tick = self._clock()
         if not self._timer.isActive():
             self._timer.start()
 
     def stop_animation(self) -> None:
-        """Stop the animation & physics loop."""
         self._timer.stop()
 
     def place_default(self) -> None:
-        """Position Tufan near the bottom-right corner above the primary taskbar."""
         screen = QGuiApplication.primaryScreen()
         if screen is None:
             return
@@ -136,12 +143,26 @@ class PetWindow(QWidget):
         self._physics.ensure_on_screen()
         self.move(int(round(self._physics.x)), int(round(self._physics.y)))
 
+    def hop_to(self, x: float, y: float) -> None:
+        """Move Tufan smoothly to a safe clamped spot (used by Catch Me)."""
+        self._physics.x = x
+        self._physics.y = y
+        self._physics.state = PetState.PERCHED
+        self._physics.ensure_on_screen()
+        self._animator.trigger_squash(0.55)
+        self.move(int(round(self._physics.x)), int(round(self._physics.y)))
+
     def bring_to_front(self) -> None:
-        """Ensure Tufan is visible, on top, and clamped onto an active monitor."""
         self._physics.set_screens(collect_screen_rects())
         self.move(int(round(self._physics.x)), int(round(self._physics.y)))
         self.show()
         self.raise_()
+
+    def accept_apology(self) -> None:
+        if self._physics.apologize():
+            self._animator.mood = self._physics.mood
+            self.apologized.emit()
+            self.update()
 
     def _on_tick(self) -> None:
         now = self._clock()
@@ -163,6 +184,7 @@ class PetWindow(QWidget):
     def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt override)
         if event.button() == Qt.MouseButton.LeftButton:
             self._dragging = True
+            self._drag_moved = False
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             self._drag_offset = event.globalPosition().toPoint() - self.pos()
             self._physics.start_drag(self._clock())
@@ -173,6 +195,7 @@ class PetWindow(QWidget):
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt override)
         if self._dragging and (event.buttons() & Qt.MouseButton.LeftButton):
+            self._drag_moved = True
             target = event.globalPosition().toPoint() - self._drag_offset
             self._physics.move_drag(float(target.x()), float(target.y()), self._clock())
             self.move(int(round(self._physics.x)), int(round(self._physics.y)))
@@ -186,6 +209,8 @@ class PetWindow(QWidget):
             self.unsetCursor()
             self._physics.end_drag()
             self._animator.state = self._physics.state
+            if not self._drag_moved:
+                self.pet_clicked.emit()
             event.accept()
             return
         super().mouseReleaseEvent(event)
@@ -194,11 +219,11 @@ class PetWindow(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             self._dragging = False
             self.unsetCursor()
-            click_x = event.position().x()
-            direction = -1.0 if click_x > self.width() * 0.5 else 1.0
+            direction = -1.0 if event.position().x() > self.width() * 0.5 else 1.0
             if self._physics.trigger_double_click_tumble(direction=direction):
                 self._animator.state = self._physics.state
                 self._animator.mood = self._physics.mood
+                self.tumble_upset_triggered.emit()
             event.accept()
             return
         super().mouseDoubleClickEvent(event)
@@ -209,34 +234,50 @@ class PetWindow(QWidget):
         painter.end()
 
     def build_context_menu(self) -> QMenu:
-        """Build Tufan's right-click context menu."""
         menu = QMenu(self)
 
         if self._physics.mood == Mood.UPSET:
             sorry_action = QAction("Say sorry", menu)
-            sorry_action.triggered.connect(self._on_apologize)
+            sorry_action.triggered.connect(self.accept_apology)
             menu.addAction(sorry_action)
+
+            type_sorry = QAction("Type apology...", menu)
+            type_sorry.triggered.connect(self.apology_dialog_requested.emit)
+            menu.addAction(type_sorry)
             menu.addSeparator()
+
+        games_menu = menu.addMenu("Games")
+        for key, label in (
+            ("rps", "Rock Paper Scissors"),
+            ("guess", "Guess My Number"),
+            ("catch", "Catch Me!"),
+        ):
+            act = QAction(label, games_menu)
+            act.triggered.connect(lambda _=False, k=key: self.game_requested.emit(k))
+            games_menu.addAction(act)
+
+        focus_label = "Stop Focus Timer" if self._focus_active else "Start Focus Timer"
+        focus_action = QAction(focus_label, menu)
+        focus_action.triggered.connect(self.focus_toggle_requested.emit)
+        menu.addAction(focus_action)
+
+        settings_action = QAction("Settings && Reminders...", menu)
+        settings_action.triggered.connect(self.settings_requested.emit)
+        menu.addAction(settings_action)
+
+        menu.addSeparator()
 
         drop_action = QAction("Drop to taskbar", menu)
         drop_action.triggered.connect(self._physics.drop_to_taskbar)
         menu.addAction(drop_action)
-
-        menu.addSeparator()
 
         quit_action = QAction("Quit TinyTufan", menu)
         quit_action.triggered.connect(self.quit_requested.emit)
         menu.addAction(quit_action)
         return menu
 
-    def _on_apologize(self) -> None:
-        self._physics.apologize()
-        self._animator.mood = self._physics.mood
-        self.update()
-
     def contextMenuEvent(self, event) -> None:  # noqa: N802 (Qt override)
-        menu = self.build_context_menu()
-        menu.exec(event.globalPos())
+        self.build_context_menu().exec(event.globalPos())
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt override)
         self.stop_animation()
