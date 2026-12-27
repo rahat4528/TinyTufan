@@ -62,6 +62,14 @@ class AppSettings:
     focus_minutes: int = 25
     break_minutes: int = 5
     focus_quiet_mode: bool = True      # Suppress app comments during active focus
+    focus_phase_saved: str = ""        # "", "focus", or "break" (persisted active session)
+    focus_end_iso: str = ""            # ISO-8601 end timestamp of active session
+    last_x: int = -1                   # Saved pet X coordinate (-1 = default corner)
+    last_y: int = -1                   # Saved pet Y coordinate (-1 = default corner)
+    dark_mode: bool = False
+    voice_rate: int = -1               # -5..+5 SAPI / percent offset for Azure
+    voice_pitch: int = 0               # -5..+5 semitone-like offset for Azure
+    first_run_done: bool = False
     water_interval_minutes: int = 60
     water_enabled: bool = True
     eye_break_minutes: int = 20
@@ -128,11 +136,15 @@ _BOOL_FIELDS = {
     "todo_nudges_enabled",
     "click_through",
     "window_walking_enabled",
+    "dark_mode",
+    "first_run_done",
     "start_with_windows",
     "is_upset",
 }
 _INT_FIELDS = {
     "voice_volume",
+    "voice_rate",
+    "voice_pitch",
     "focus_minutes",
     "break_minutes",
     "water_interval_minutes",
@@ -143,6 +155,8 @@ _INT_FIELDS = {
     "app_comment_cooldown_minutes",
     "todo_nudge_minutes",
     "pet_scale",
+    "last_x",
+    "last_y",
 }
 
 

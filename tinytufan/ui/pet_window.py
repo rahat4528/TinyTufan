@@ -105,6 +105,7 @@ class PetWindow(QWidget):
         self._scale_percent = 100
         self._click_through = False
         self._window_walking = False
+        self._catch_active = False
         self._skin = "ginger"
 
         self._timer = QTimer(self)
@@ -168,6 +169,10 @@ class PetWindow(QWidget):
 
     def set_window_walking(self, enabled: bool) -> None:
         self._window_walking = bool(enabled)
+
+    def set_catch_active(self, active: bool) -> None:
+        """While Catch Me is active, double-clicks count as catches instead of tumbling."""
+        self._catch_active = bool(active)
 
     def set_skin(self, skin_id: str) -> None:
         self._skin = skin_id
@@ -300,6 +305,13 @@ class PetWindow(QWidget):
             was_dragging = self._dragging
             self._dragging = False
             self.unsetCursor()
+            # During Catch Me, rapid double-clicking counts as a catch, never a tumble!
+            if self._catch_active:
+                self._physics.state = self._state_before_press
+                self._animator.state = self._state_before_press
+                self.pet_clicked.emit()
+                event.accept()
+                return
             direction = -1.0 if event.position().x() > self.width() * 0.5 else 1.0
             # In Qt, mousePressEvent fires right before mouseDoubleClickEvent and sets DRAGGED.
             can_tumble = self._state_before_press == PetState.PERCHED

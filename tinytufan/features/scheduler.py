@@ -71,6 +71,34 @@ class FeatureScheduler:
         self.focus_phase = None
         self._focus_end = 0.0
 
+    def export_focus_state(self) -> tuple[str, str]:
+        """Return (phase, end_iso) for persisting an active focus/break session."""
+        if self.focus_phase is None:
+            return "", ""
+        from datetime import timedelta
+
+        remaining = max(0.0, self._focus_end - self._clock())
+        end_dt = self._now_fn() + timedelta(seconds=remaining)
+        return self.focus_phase, end_dt.isoformat(timespec="seconds")
+
+    def restore_focus_state(self, phase: str, end_iso: str) -> bool:
+        """Restore a persisted active focus/break session if it still has time left."""
+        clean_phase = phase.strip().lower()
+        if clean_phase not in ("focus", "break") or not end_iso.strip():
+            return False
+        try:
+            end_dt = datetime.fromisoformat(end_iso.strip())
+        except ValueError:
+            return False
+        remaining = (end_dt - self._now_fn()).total_seconds()
+        if remaining <= 0.0:
+            self.focus_phase = None
+            self._focus_end = 0.0
+            return False
+        self.focus_phase = clean_phase
+        self._focus_end = self._clock() + remaining
+        return True
+
     def remaining_focus_seconds(self) -> int:
         if self.focus_phase is None:
             return 0
