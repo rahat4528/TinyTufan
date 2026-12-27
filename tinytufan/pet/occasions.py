@@ -89,3 +89,16 @@ def pick_startup_greeting(
     period = time_period(dt)
     chooser = rng or random.Random()
     return chooser.choice(TIME_GREETINGS[period]), period
+
+
+def greeting_mood_hint(tag: str) -> str:
+    """Return a gentle startup animation cue for the greeting tag."""
+    if tag in ("new_year", "pohela_boishakh", "eid"):
+        return "celebrate"
+    if tag == "morning":
+        return "perk_up"
+    if tag == "evening":
+        return "cozy"
+    if tag == "night":
+        return "drowsy"
+    return "neutral"

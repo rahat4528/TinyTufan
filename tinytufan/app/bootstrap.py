@@ -26,7 +26,6 @@ from tinytufan.pet.dialogue import (
     FOCUS_BREAK_LINES,
     FOCUS_START_LINES,
     FORGIVEN_LINES,
-    GREETING_LINES,
     PET_LINES,
     POSTURE_BREAK_LINES,
     UPSET_GAME_REFUSAL_LINES,
@@ -40,6 +39,7 @@ from tinytufan.pet.dialogue import (
     select_display_text,
 )
 from tinytufan.pet.moods import Mood, MoodEngine
+from tinytufan.pet.occasions import greeting_mood_hint, pick_startup_greeting
 from tinytufan.pet.physics import pick_screen_for_point
 from tinytufan.pet.states import PetState
 from tinytufan.storage.database import AppSettings, Reminder, Storage
@@ -115,6 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     window.set_muted(settings.voice_muted)
     window.set_scale_percent(settings.pet_scale)
     window.set_skin(settings.skin)
+    window.set_outfit(settings.outfit)
     window.set_window_walking(settings.window_walking_enabled)
     # Restore last saved position (clamped safely to active monitors).
     if settings.last_x >= 0 and settings.last_y >= 0:
@@ -430,6 +431,11 @@ def main(argv: list[str] | None = None) -> int:
         storage.save_settings(settings)
         window.set_skin(skin_id)
 
+    def set_outfit(outfit_id: str) -> None:
+        settings.outfit = outfit_id
+        storage.save_settings(settings)
+        window.set_outfit(outfit_id)
+
     def open_settings(reminders_tab: bool = False) -> None:
         existing = open_dialogs.get("settings")
         if isinstance(existing, SettingsWindow) and existing.isVisible():
@@ -452,6 +458,7 @@ def main(argv: list[str] | None = None) -> int:
             window.set_muted(updated.voice_muted)
             window.set_scale_percent(updated.pet_scale)
             window.set_skin(updated.skin)
+            window.set_outfit(updated.outfit)
             window.set_click_through(updated.click_through)
             tray.set_click_through(updated.click_through)
             window.set_window_walking(updated.window_walking_enabled)
@@ -579,6 +586,7 @@ def main(argv: list[str] | None = None) -> int:
     window.click_through_toggled.connect(set_click_through)
     window.window_walking_toggled.connect(set_window_walking)
     window.skin_selected.connect(set_skin)
+    window.outfit_selected.connect(set_outfit)
     window.feed_requested.connect(on_feed)
     window.pet_requested.connect(on_pet)
     window.hide_requested.connect(lambda: (stop_catch(), bubble.hide(), window.hide()))
@@ -642,7 +650,23 @@ def main(argv: list[str] | None = None) -> int:
                 duration_ms=9000,
             )
         else:
-            say(pick_line(GREETING_LINES, rng))
+            line, tag = pick_startup_greeting(
+                festivals_enabled=settings.festivals_enabled,
+                eid_date_iso=settings.eid_date,
+                rng=rng,
+            )
+            cue = greeting_mood_hint(tag)
+            if cue == "celebrate":
+                window.animator.trigger_squash(0.5)
+                mood_engine.trigger_excited()
+            elif cue == "perk_up":
+                window.animator.trigger_squash(0.32)
+                mood_engine.trigger_happy()
+            elif cue == "cozy":
+                window.animator.trigger_pet(1.8)
+            elif cue == "drowsy":
+                mood_engine.force_mood(Mood.SLEEPY)
+            say(line)
 
     QTimer.singleShot(600, announce_startup)
 
