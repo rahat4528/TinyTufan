@@ -1,8 +1,8 @@
 # TinyTufan
 
-A cute, soft-3D-styled male desktop cat companion for Windows 10 and 11 that speaks English and Bangla.
+A playful, soft-3D-styled male desktop cat companion for Windows 10 and 11 that speaks English and Bangla.
 
-See [BLUEPRINT.md](BLUEPRINT.md) for the full blueprint, [AUDIT.md](AUDIT.md) for the Phase 7 requirement audit, and [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md) for the Windows verification checklist.
+See [BLUEPRINT.md](BLUEPRINT.md), [AUDIT.md](AUDIT.md), [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md), and [docs/LICENSES.md](docs/LICENSES.md).
 
 ## Setup & Running from Source
 
@@ -10,37 +10,41 @@ Requires **Python 3.10+** on Windows 10 or 11.
 
 Double-click **`run.bat`** (or run it from Command Prompt / PowerShell):
 1. Creates `.venv` automatically if missing.
-2. Installs the pinned runtime dependencies from `requirements.txt` (`PySide6`, `psutil`, `pywin32`).
+2. Installs pinned dependencies from `requirements.txt` (`PySide6==6.12.1`, `psutil==7.2.2`, `pywin32==312`).
 3. Launches Tufan silently via `pythonw.exe`.
 
-For development and tests:
+For development & tests:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\pip.exe install -r requirements-dev.txt
 .\.venv\Scripts\pytest.exe -v
 ```
 
-## Usage
+## Features
 
-- **Drag & perch:** Left-drag Tufan gently to perch him anywhere (he swings his legs).
-- **Fling / drop:** Fling him hard to watch him tumble, bounce on the taskbar, get dizzy, and recover.
-- **Double-click while perched:** Makes him tumble and become **upset** (persists across restarts). While upset, he refuses games until you apologize — right-click → **Say sorry** or **Type apology...** (`sorry` / `দুঃখিত`). Alerts and reminders still fire normally.
-- **Right-click menu:** **Say sorry**, **Games** (Rock Paper Scissors, Guess My Number 1–100, 30s Catch Me!), **Moods** (preview all 7 moods), **Reminders**, **Start/Stop Focus Timer**, **Settings**, **Language**, **Mute**, **Hide**, **Drop to taskbar**, **Quit TinyTufan**.
-- **System tray icon:** Double-click or right-click to restore Tufan, launch games, toggle Focus Timer, open Settings, or quit anytime.
+- **Movement & Moods:** Drag & perch anywhere with swinging legs, natural gravity, taskbar bounce, dizziness/recovery, double-click tumble + persistent `upset` until apology (`Say sorry` or type `sorry` / `দুঃখিত`). Seven moods: `happy`, `bored` (10m idle), `sleepy` (late night / long idle), `excited`, `focused`, `dizzy`, `upset`. Refuses games while upset while still delivering alerts.
+- **Voice & Language:** Offline Windows SAPI male voice for English; online Azure `bn-BD-PradeepNeural` for Bangla (user-entered key encrypted via Windows DPAPI). Includes rounded screen-clamped speech bubbles, SHA-256 audio cache, mute, volume, FIFO queue, and one-time missing-key/401/offline notices.
+- **Games:** Rock Paper Scissors (with scores & reset), Guess My Number (1–100, hints, 7 tries), and 30-second cursor-dodging Catch Me!.
+- **Productivity & Alerts:**
+  - One-time, daily, and weekly (chosen weekdays) reminders, **snooze 5/10/30 min**, missed reminders at startup.
+  - To-do list (add/complete/delete) with gentle nudges and off switch.
+  - Focus Timer (25/5 adjustable, quiet mode) + daily & weekly bar-chart statistics.
+  - Coordinated health breaks: **water (60m)**, **eye (20m)**, **posture (45m)** — never pile up and wait during focus.
+  - Battery alerts at **20%** (discharging) and **100%** (charging); handles PCs without a battery.
+  - Category-based app comments (max every 10m, process-name ignore list, off switch).
+- **Extras (each can be turned off):**
+  - **Size slider (60–180%)** & **Click-through mode** (always reversible from the tray icon).
+  - **Feed treat** & **Pet Tufan** animations (no harsh penalties for being away).
+  - **Window-top walking** (geometry-only via `win32gui.EnumWindows`, no window titles or screenshots; off by default).
+  - **3 original character skins:** `Tufan (Ginger)` (default), `Midnight (Tuxedo)`, `Cloud (Snow)`.
+- **AI Chat & Push-to-Talk Voice:** *Not enabled yet* — pending approval of service, cost, and privacy proposal (off by default).
 
 ## Azure Speech API Key (Optional, for Bangla Voice)
 
-English uses the **offline Windows SAPI male voice** automatically.
-
-For online Bangla speech (`bn-BD-PradeepNeural`):
-1. Create a free/paid Azure AI Speech resource in the Azure Portal.
-2. Open TinyTufan → right-click → **Settings**.
-3. Enter your **Azure Speech Key** and **Azure Region** (e.g. `southeastasia`) and click **Save**.
-
-- Keys are **never bundled or committed**. Each user supplies their own.
-- On Windows, keys are encrypted per-user at rest with **Windows DPAPI** in `%APPDATA%\TinyTufan\tinytufan.db`.
-- Synthesized Bangla audio is cached locally under `%APPDATA%\TinyTufan\audio_cache\`.
-- If offline or without a key, Tufan continues showing speech bubbles and explains the issue once.
+1. Create an Azure AI Speech resource in the Azure Portal.
+2. Right-click Tufan → **Settings** → **General & Voice**.
+3. Enter your **Azure Speech Key** and **Azure Region** (e.g. `southeastasia`), then click **Save**.
+4. Keys are encrypted per-user with Windows DPAPI in `%APPDATA%\TinyTufan\tinytufan.db` and are never bundled or committed.
 
 ## Packaging (Portable Windows App)
 
@@ -48,27 +52,24 @@ For online Bangla speech (`bn-BD-PradeepNeural`):
 build.bat
 ```
 
-Output is created at `dist\TinyTufan\TinyTufan.exe` (heavy unused Qt modules like `QtWebEngine`, `QtPdf`, `QtQuick`, and `QtQml` are excluded).
+Output: `dist\TinyTufan\TinyTufan.exe` (heavy unused Qt modules like `QtWebEngine`, `QtPdf`, `QtQuick`, `QtQml`, `Qt3DCore`, and `QtMultimedia` excluded).
 
 ### Clean-PC Test Steps
 
-1. Copy the entire `dist\TinyTufan\` folder onto a Windows 10/11 PC **without Python installed**.
-2. Double-click `TinyTufan.exe`.
-3. Confirm Tufan appears on screen with transparent edges, smooth animation, and a system tray icon (no console window).
-4. Drag, perch, fling, and double-click Tufan; confirm apology restores his mood even after closing and reopening.
-5. Open **Settings**, verify defaults, add a reminder, and test English speech (and Bangla speech with your own Azure key).
-6. Quit from the tray icon (**Quit TinyTufan**) and confirm no background process remains.
+1. Copy the entire `dist\TinyTufan\` folder to a Windows 10/11 PC **without Python**.
+2. Double-click `TinyTufan.exe` and confirm Tufan appears with no console window and a tray icon.
+3. Follow [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md) for drag/double-click/apology, voice, games, reminders, size/click-through, skins, window-top walking, and clean tray exit.
 
-## Privacy
+## Privacy & Logs
 
-- **No keylogging** and **no screenshots**.
-- Active-app comments read **only the process name** locally (never window titles or file names).
-- The **only network call** is optional Bangla TTS via Azure Speech, sending only the sanitized text to be spoken—never app or file names.
+- No keylogging or screenshots. Only the active app's **process name** (and window rectangle geometry when window-top walking is turned on) is read locally.
+- The **only network call** is optional Bangla TTS via Azure Speech (sanitized text only; paths and filenames stripped defensively).
+- Rotating diagnostic logs are stored at `%APPDATA%\TinyTufan\tinytufan.log` (never log API keys).
 
 ## Troubleshooting
 
-- **Tufan won't appear:** Launch again to bring the running instance to front, or right-click the **TinyTufan** tray icon → **Show Tufan**.
-- **No English voice:** Check Windows *Settings → Time & language → Speech* to verify a male English voice (e.g., Microsoft David/Mark) is installed.
-- **No Bangla voice:** Verify your Azure key, region, and internet connection in **Settings**. Check **Mute** is unchecked and **Volume** > 0%.
-- **Reset local data:** Close TinyTufan and delete `%APPDATA%\TinyTufan\tinytufan.db` (and optionally `audio_cache\`).
-- **Windows SmartScreen warning on portable exe:** Expected for unsigned locally built apps; click *More info → Run anyway* for your own build.
+- **Can't click Tufan:** Click-through mode is probably ON. Right-click the **TinyTufan** tray icon → uncheck **Click-through mode**.
+- **Tufan hidden or off-screen:** Right-click the tray icon → **Show Tufan** (or launch `TinyTufan.exe` again).
+- **No English voice:** Check Windows *Settings → Time & language → Speech* for an installed male English voice (David/Mark/etc.).
+- **No Bangla voice:** Check your Azure key, region, internet connection, **Mute**, and **Volume** in Settings.
+- **Reset local data:** Quit TinyTufan and delete `%APPDATA%\TinyTufan\tinytufan.db` (and optionally `audio_cache\`).

@@ -1,20 +1,20 @@
 # Manual Windows Verification Checklist
 
-Run through these checks on Windows 10 and/or Windows 11 before releasing:
+Run through these checks on Windows 10/11 before tagging `v1.0.0`:
 
-- [ ] **Fresh launch:** Double-click `run.bat` on a clean checkout; confirm `.venv` is created, dependencies install, and Tufan appears with no console window.
-- [ ] **Single instance:** Launch `run.bat` a second time; confirm no duplicate Tufan spawns and the existing Tufan comes to front.
-- [ ] **Visual polish:** Confirm transparency edges look crisp, gradients/shadows look soft 3D, and breathing, blinking, tail wag, leg swing, and ear twitches run smoothly.
-- [ ] **Drag & perch:** Drag Tufan gently to several spots on screen; confirm he perches there with swinging legs.
-- [ ] **Fling, fall, bounce & dizzy:** Fling Tufan quickly; confirm he tumbles, bounces on the taskbar, gets dizzy with spiral eyes and stars, and recovers smoothly.
-- [ ] **Double-click upset & apology:** Double-click Tufan while perched; confirm he tumbles, stays upset after recovering, and clears only after right-clicking **Say sorry** or typing `"sorry"` / `"দুঃখিত"` via **Type apology...**.
-- [ ] **Multiple monitors & DPI scaling:** Move Tufan across monitors (e.g., 100% / 125% / 150% scaling); confirm he lands on the active monitor's taskbar and never gets lost off-screen.
-- [ ] **Full-screen video/game:** Confirm Tufan behaves normally over borderless full-screen video (note: exclusive-fullscreen DirectX/Vulkan games may hide any desktop overlay by OS design).
-- [ ] **Speech bubbles & Bangla shaping:** Confirm rounded bubbles stay inside screen bounds and Bangla conjuncts render cleanly with `Nirmala UI`.
-- [ ] **English offline male voice:** Confirm Windows SAPI speaks English lines in a male voice without freezing animations.
-- [ ] **Bangla Azure voice:** Enter your own Azure Speech key & region in **Settings & Reminders...**; confirm `bn-BD-PradeepNeural` speaks Bangla lines, and confirm silent bubble fallback when key is blank or offline.
-- [ ] **Games:** Play Rock Paper Scissors, Guess My Number, and Catch Me! from the right-click or tray menu.
-- [ ] **Timers & alerts:** Verify Focus Timer (25/5 min), Water alert (60 min), Battery alerts (20% discharging / 100% charging), App comments (max once per 10 min, no app names leaked to Bangla TTS), and SQLite reminders persisting across restart in `%APPDATA%\TinyTufan\tinytufan.db`.
-- [ ] **Start with Windows:** Confirm default is **off**; toggle on/off in Settings and verify `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\TinyTufan`.
-- [ ] **Portable build:** Run `build.bat` and launch `dist\TinyTufan\TinyTufan.exe`.
-- [ ] **Clean exit:** Quit from the system tray icon (**Quit TinyTufan**) and confirm both icon and process exit cleanly.
+| # | Check | Steps | Expected Result |
+|---|---|---|---|
+| 1 | Fresh portable launch | Copy `dist\TinyTufan\` to a PC without Python → double-click `TinyTufan.exe` | Transparent Tufan appears with no console window and a tray icon |
+| 2 | Single instance | Launch `TinyTufan.exe` a second time | No duplicate cat spawns; existing Tufan surfaces |
+| 3 | Movement & double-click | Drag gently, fling hard, double-click while perched | Gentle drag perches with swinging legs; fling tumbles/bounces/gets dizzy; double-click tumbles & sets upset |
+| 4 | Persistent upset & apology | Restart while upset → try a game → right-click **Say sorry** or type `দুঃখিত` | Still upset after restart; refuses games; alerts still work; apology turns happy & unlocks games |
+| 5 | All 7 moods | Right-click → **Moods** → trigger each mood | Distinct face, animation, and EN/BN speech bubble |
+| 6 | Voices & fallbacks | Test English SAPI, blank Azure key, wrong key, real Azure key, Mute & Volume | Male English speaks; blank/wrong key shows notice once; real Bangla speaks & caches; Mute silences audio |
+| 7 | Games | Play RPS, Guess My Number (1–100), 30s Catch Me | Each can be won, lost, drawn (RPS), restarted, and closed safely |
+| 8 | Reminders & snooze | Add one-time, daily, weekly reminders; close past due; click Snooze 5/10/30m | Missed reminder shows on startup; snooze reschedules; daily/weekly advance cleanly |
+| 9 | To-do & Focus stats | Add/check/delete a task; run Focus Timer & open Focus Statistics | Tasks persist; completed focus session appears in daily/weekly bar chart |
+| 10 | Health breaks & ignore list | Add `notepad.exe` to ignored apps; test focus quiet mode | Ignored app gets no comments; water/eye/posture wait during focus and don't pile up |
+| 11 | Size & click-through | Adjust Size slider (60–180%); turn Click-through ON → turn OFF from tray | Paws stay on taskbar at all sizes; clicks pass through when ON; tray always disables it |
+| 12 | Feed, pet, skins & window-top walking | Click Feed treat / Pet Tufan; switch Ginger/Midnight/Cloud; enable window-top walking | Fish treat & hearts animate; skins switch cleanly; Tufan walks on window tops & drops when closed |
+| 13 | DPI / multi-monitor / full-screen / sleep | Test 100–200% scaling, moved taskbar, full-screen video, sleep/wake | Never clips off-screen or spams stale alerts |
+| 14 | 2-hour idle & clean exit | Leave running 2 hours → check Task Manager → Tray → **Quit TinyTufan** | Flat CPU/memory; tray icon and process exit completely |
