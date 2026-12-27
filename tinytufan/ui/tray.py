@@ -29,7 +29,10 @@ class TrayController(QObject):
     """Owns the system tray icon and ensures Tufan can always be restored, configured, or quit."""
 
     show_requested = Signal()
+    click_through_toggled = Signal(bool)
     settings_requested = Signal()
+    todo_requested = Signal()
+    stats_requested = Signal()
     focus_toggle_requested = Signal()
     game_requested = Signal(str)
     quit_requested = Signal()
@@ -54,9 +57,22 @@ class TrayController(QObject):
             act.triggered.connect(lambda _=False, k=key: self.game_requested.emit(k))
             games_menu.addAction(act)
 
+        self._click_through_action = QAction("Click-through mode", self._menu)
+        self._click_through_action.setCheckable(True)
+        self._click_through_action.toggled.connect(self.click_through_toggled.emit)
+        self._menu.addAction(self._click_through_action)
+
         self._focus_action = QAction("Start Focus Timer", self._menu)
         self._focus_action.triggered.connect(self.focus_toggle_requested.emit)
         self._menu.addAction(self._focus_action)
+
+        todo_action = QAction("To-Do List", self._menu)
+        todo_action.triggered.connect(self.todo_requested.emit)
+        self._menu.addAction(todo_action)
+
+        stats_action = QAction("Focus Statistics", self._menu)
+        stats_action.triggered.connect(self.stats_requested.emit)
+        self._menu.addAction(stats_action)
 
         settings_action = QAction("Settings && Reminders...", self._menu)
         settings_action.triggered.connect(self.settings_requested.emit)
@@ -81,6 +97,11 @@ class TrayController(QObject):
 
     def set_focus_active(self, active: bool) -> None:
         self._focus_action.setText("Stop Focus Timer" if active else "Start Focus Timer")
+
+    def set_click_through(self, enabled: bool) -> None:
+        self._click_through_action.blockSignals(True)
+        self._click_through_action.setChecked(bool(enabled))
+        self._click_through_action.blockSignals(False)
 
     def show(self) -> None:
         if QSystemTrayIcon.isSystemTrayAvailable():

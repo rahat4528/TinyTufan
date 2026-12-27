@@ -44,6 +44,13 @@ class PetWindow(QWidget):
     focus_toggle_requested = Signal()
     language_selected = Signal(str)
     mute_toggled = Signal(bool)
+    click_through_toggled = Signal(bool)
+    window_walking_toggled = Signal(bool)
+    skin_selected = Signal(str)
+    feed_requested = Signal()
+    pet_requested = Signal()
+    todo_requested = Signal()
+    stats_requested = Signal()
     hide_requested = Signal()
     game_requested = Signal(str)
     mood_selected = Signal(object)
@@ -94,6 +101,10 @@ class PetWindow(QWidget):
         self._focus_active = False
         self._language = "both"
         self._muted = False
+        self._scale_percent = 100
+        self._click_through = False
+        self._window_walking = False
+        self._skin = "ginger"
 
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -121,6 +132,45 @@ class PetWindow(QWidget):
 
     def set_language(self, language: str) -> None:
         self._language = language
+
+    @property
+    def scale_percent(self) -> int:
+        return self._scale_percent
+
+    def set_scale_percent(self, percent: int) -> None:
+        """Scale Tufan smoothly between 60% and 180% with proportional paw ledge."""
+        clamped = max(60, min(180, int(percent)))
+        self._scale_percent = clamped
+        factor = clamped / 100.0
+        new_w = int(round(CANVAS_WIDTH * factor))
+        new_h = int(round(CANVAS_HEIGHT * factor))
+        self.setFixedSize(new_w, new_h)
+        self._physics.set_size(float(new_w), float(new_h), PetPhysics.FOOT_PADDING * factor)
+        self.move(int(round(self._physics.x)), int(round(self._physics.y)))
+        self.update()
+
+    def set_click_through(self, enabled: bool) -> None:
+        """Enable or disable click-through input transparency (reversible from tray)."""
+        enabled = bool(enabled)
+        self._click_through = enabled
+        was_visible = self.isVisible()
+        flags = (
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
+        if enabled:
+            flags |= Qt.WindowType.WindowTransparentForInput
+        self.setWindowFlags(flags)
+        if was_visible:
+            self.show()
+
+    def set_window_walking(self, enabled: bool) -> None:
+        self._window_walking = bool(enabled)
+
+    def set_skin(self, skin_id: str) -> None:
+        self._skin = skin_id
+        self.update()
 
     def set_muted(self, muted: bool) -> None:
         self._muted = bool(muted)
@@ -305,6 +355,14 @@ class PetWindow(QWidget):
         reminders_action.triggered.connect(self.reminders_requested.emit)
         menu.addAction(reminders_action)
 
+        todo_action = QAction("To-Do List", menu)
+        todo_action.triggered.connect(self.todo_requested.emit)
+        menu.addAction(todo_action)
+
+        stats_action = QAction("Focus Statistics", menu)
+        stats_action.triggered.connect(self.stats_requested.emit)
+        menu.addAction(stats_action)
+
         focus_label = "Stop Focus Timer" if self._focus_active else "Start Focus Timer"
         focus_action = QAction(focus_label, menu)
         focus_action.triggered.connect(self.focus_toggle_requested.emit)
@@ -331,6 +389,12 @@ class PetWindow(QWidget):
         mute_action.setChecked(self._muted)
         mute_action.toggled.connect(self.mute_toggled.emit)
         menu.addAction(mute_action)
+
+        ct_action = QAction("Click-through mode", menu)
+        ct_action.setCheckable(True)
+        ct_action.setChecked(self._click_through)
+        ct_action.toggled.connect(self.click_through_toggled.emit)
+        menu.addAction(ct_action)
 
         menu.addSeparator()
 

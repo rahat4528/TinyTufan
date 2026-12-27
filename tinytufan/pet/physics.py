@@ -122,6 +122,7 @@ class PetPhysics:
     ) -> None:
         self.width = width
         self.height = height
+        self.foot_padding = self.FOOT_PADDING
         self._screens: list[ScreenRect] = list(screens) if screens else [
             ScreenRect(0.0, 0.0, 1920.0, 1040.0)
         ]
@@ -167,9 +168,17 @@ class PetPhysics:
         if self.y >= floor_y and self.vy > 0.0:
             self.vy = 0.0
 
+    def set_size(self, width: float, height: float, foot_padding: float | None = None) -> None:
+        """Update Tufan's window dimensions proportionally and stay clamped on screen."""
+        self.width = max(40.0, float(width))
+        self.height = max(40.0, float(height))
+        if foot_padding is not None:
+            self.foot_padding = max(0.0, float(foot_padding))
+        self.ensure_on_screen()
+
     def _floor_y(self, screen: ScreenRect) -> float:
         # Let paws rest right on top of the taskbar edge.
-        return max(screen.top, screen.bottom - self.height + self.FOOT_PADDING)
+        return max(screen.top, screen.bottom - self.height + self.foot_padding)
 
     def _active_screen(self) -> ScreenRect:
         return pick_screen_for_point(
