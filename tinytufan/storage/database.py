@@ -40,6 +40,7 @@ class AppSettings:
     app_comment_cooldown_minutes: int = 10
     app_comments_enabled: bool = True
     start_with_windows: bool = False
+    is_upset: bool = False
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,7 @@ _BOOL_FIELDS = {
     "bangla_voice_enabled",
     "app_comments_enabled",
     "start_with_windows",
+    "is_upset",
 }
 _INT_FIELDS = {
     "focus_minutes",
