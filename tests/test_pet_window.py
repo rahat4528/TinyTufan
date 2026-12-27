@@ -5,7 +5,7 @@ from PySide6.QtGui import QImage, QMouseEvent, QPainter
 
 from tinytufan.pet.animation import CatAnimator
 from tinytufan.pet.cat_painter import CANVAS_HEIGHT, CANVAS_WIDTH, CatPainter
-from tinytufan.pet.moods import Mood
+from tinytufan.pet.moods import ALL_MOODS, Mood, MoodEngine
 from tinytufan.pet.states import PetState
 from tinytufan.ui.pet_window import PetWindow
 from tinytufan.ui.tray import TrayController, build_tray_icon
@@ -77,7 +77,7 @@ def test_double_click_tumbles_and_menu_offers_say_sorry(qtbot) -> None:
 
     sorry_action = next(a for a in menu.actions() if a.text() == "Say sorry")
     sorry_action.trigger()
-    assert window.physics.mood == Mood.CONTENT
+    assert window.physics.mood == Mood.HAPPY
 
 
 def test_tray_controller_has_show_and_quit_actions(qtbot) -> None:
@@ -92,3 +92,30 @@ def test_tray_controller_has_show_and_quit_actions(qtbot) -> None:
     with qtbot.waitSignal(tray.quit_requested, timeout=1000):
         quit_action = next(a for a in tray.menu.actions() if a.text() == "Quit TinyTufan")
         quit_action.trigger()
+
+
+def test_mood_menu_lists_all_seven_moods_and_emits(qtbot) -> None:
+    window = PetWindow()
+    qtbot.addWidget(window)
+    menu = window.build_context_menu()
+    moods_action = next(a for a in menu.actions() if a.text() == "Moods")
+    mood_menu = moods_action.menu()
+    labels = [a.text() for a in mood_menu.actions()]
+    for mood in ALL_MOODS:
+        assert mood.value.capitalize() in labels
+
+    with qtbot.waitSignal(window.mood_selected, timeout=1000) as blocker:
+        next(a for a in mood_menu.actions() if a.text() == "Sleepy").trigger()
+    assert blocker.args == [Mood.SLEEPY]
+
+
+def test_pet_window_starts_upset_when_persisted(qtbot) -> None:
+    engine = MoodEngine(clock=lambda: 0.0, is_upset=True)
+    window = PetWindow(mood_engine=engine)
+    qtbot.addWidget(window)
+    assert window.physics.mood == Mood.UPSET
+    assert window.animator.mood == Mood.UPSET
+    assert window.mood_engine.can_play_games is False
+    window.accept_apology()
+    assert window.mood_engine.is_upset is False
+    assert window.mood_engine.can_play_games is True

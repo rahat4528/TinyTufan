@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QMenu, QWidget
 
 from tinytufan.pet.animation import CatAnimator
 from tinytufan.pet.cat_painter import CANVAS_HEIGHT, CANVAS_WIDTH, CatPainter
-from tinytufan.pet.moods import Mood
+from tinytufan.pet.moods import ALL_MOODS, Mood, MoodEngine
 from tinytufan.pet.physics import PetPhysics, ScreenRect
 from tinytufan.pet.states import PetState
 
@@ -42,6 +42,7 @@ class PetWindow(QWidget):
     settings_requested = Signal()
     focus_toggle_requested = Signal()
     game_requested = Signal(str)
+    mood_selected = Signal(object)
     pet_clicked = Signal()
 
     FRAME_INTERVAL_MS = 16  # ~60 FPS
@@ -51,6 +52,7 @@ class PetWindow(QWidget):
         animator: CatAnimator | None = None,
         painter: CatPainter | None = None,
         physics: PetPhysics | None = None,
+        mood_engine: MoodEngine | None = None,
         clock: Callable[[], float] | None = None,
         parent: QWidget | None = None,
     ) -> None:
@@ -58,6 +60,7 @@ class PetWindow(QWidget):
         self._animator = animator or CatAnimator()
         self._painter = painter or CatPainter()
         self._clock = clock or time.monotonic
+        self._mood_engine = mood_engine or MoodEngine(clock=self._clock)
         self._last_tick = self._clock()
         self._frame = self._animator.current_frame()
 
@@ -77,6 +80,9 @@ class PetWindow(QWidget):
             height=float(CANVAS_HEIGHT),
             screens=screens,
         )
+        if self._mood_engine.is_upset:
+            self._physics.mood = Mood.UPSET
+            self._animator.mood = Mood.UPSET
         self._dragging = False
         self._drag_moved = False
         self._drag_offset = QPoint(0, 0)
@@ -98,8 +104,13 @@ class PetWindow(QWidget):
     def physics(self) -> PetPhysics:
         return self._physics
 
+    @property
+    def mood_engine(self) -> MoodEngine:
+        return self._mood_engine
+
     def set_focus_active(self, active: bool) -> None:
         self._focus_active = active
+        self._mood_engine.set_focus_active(active)
 
     def _connect_screen_signals(self) -> None:
         app = QGuiApplication.instance()
@@ -159,7 +170,9 @@ class PetWindow(QWidget):
         self.raise_()
 
     def accept_apology(self) -> None:
-        if self._physics.apologize():
+        if self._physics.apologize() or self._mood_engine.is_upset:
+            self._mood_engine.apologize()
+            self._physics.mood = self._mood_engine.current_mood(self._physics.state)
             self._animator.mood = self._physics.mood
             self.apologized.emit()
             self.update()
@@ -170,8 +183,10 @@ class PetWindow(QWidget):
         self._last_tick = now
 
         snap = self._physics.step(dt)
+        active_mood = self._mood_engine.current_mood(snap.state)
+        self._physics.mood = active_mood
         self._animator.state = snap.state
-        self._animator.mood = snap.mood
+        self._animator.mood = active_mood
         if snap.impact_strength > 0.05:
             self._animator.trigger_squash(snap.impact_strength)
 
@@ -221,8 +236,9 @@ class PetWindow(QWidget):
             self.unsetCursor()
             direction = -1.0 if event.position().x() > self.width() * 0.5 else 1.0
             if self._physics.trigger_double_click_tumble(direction=direction):
+                self._mood_engine.trigger_upset()
                 self._animator.state = self._physics.state
-                self._animator.mood = self._physics.mood
+                self._animator.mood = Mood.UPSET
                 self.tumble_upset_triggered.emit()
             event.accept()
             return
@@ -255,6 +271,12 @@ class PetWindow(QWidget):
             act = QAction(label, games_menu)
             act.triggered.connect(lambda _=False, k=key: self.game_requested.emit(k))
             games_menu.addAction(act)
+
+        moods_menu = menu.addMenu("Moods")
+        for mood in ALL_MOODS:
+            act = QAction(mood.value.capitalize(), moods_menu)
+            act.triggered.connect(lambda _=False, m=mood: self.mood_selected.emit(m))
+            moods_menu.addAction(act)
 
         focus_label = "Stop Focus Timer" if self._focus_active else "Start Focus Timer"
         focus_action = QAction(focus_label, menu)

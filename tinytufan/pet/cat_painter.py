@@ -118,9 +118,13 @@ class CatPainter:
         head_y = 88.0 + breath * 1.15 - frame.held_amount * 3.0
         self._draw_head_group(painter, cx, head_y, frame, mood)
 
-        # 8. Spinning dizzy stars above head
-        if frame.dizzy_amount > 0.02:
-            self._draw_dizzy_stars(painter, cx, head_y - 54.0, frame.dizzy_phase, frame.dizzy_amount)
+        # 8. Mood accents (dizzy stars, sleepy Zzz, upset steam puff)
+        if frame.dizzy_amount > 0.02 or mood == Mood.DIZZY:
+            self._draw_dizzy_stars(painter, cx, head_y - 54.0, frame.dizzy_phase, max(frame.dizzy_amount, 1.0 if mood == Mood.DIZZY else 0.0))
+        elif mood == Mood.SLEEPY:
+            self._draw_sleepy_zzz(painter, cx + 44.0, head_y - 44.0, frame.mood_phase)
+        elif mood == Mood.UPSET:
+            self._draw_upset_puff(painter, cx + 48.0, head_y - 36.0, frame.mood_phase)
 
         painter.restore()
         painter.restore()
@@ -355,6 +359,10 @@ class CatPainter:
 
         self._draw_eye(painter, cx - 21.0, cy - 3.0, frame, mood, is_left=True)
         self._draw_eye(painter, cx + 21.0, cy - 3.0, frame, mood, is_left=False)
+        if mood == Mood.FOCUSED:
+            self._draw_focused_glasses(painter, cx, cy - 3.0)
+        if mood in (Mood.HAPPY, Mood.EXCITED):
+            self._draw_cheek_blush(painter, cx, cy + 12.0)
         self._draw_nose_and_mouth(painter, cx, cy + 11.0, frame, mood)
         self._draw_whiskers(painter, cx, cy + 13.0)
 
@@ -435,7 +443,7 @@ class CatPainter:
         painter.save()
 
         # Dizzy spiral eyes when recovering from a hard landing/tumble
-        if frame.dizzy_amount > 0.45:
+        if frame.dizzy_amount > 0.45 or mood == Mood.DIZZY:
             painter.setPen(QPen(QColor(58, 34, 18, 220), 2.1, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             painter.setBrush(QColor("#FFF9F2"))
             painter.drawEllipse(QRectF(x - 10.0, y - 10.0, 20.0, 20.0))
@@ -454,6 +462,14 @@ class CatPainter:
             painter.restore()
             return
 
+        # Joyful curved eyes for HAPPY
+        if mood == Mood.HAPPY and frame.blink_amount < 0.85:
+            painter.setPen(QPen(QColor(58, 30, 14, 225), 2.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawArc(QRectF(x - 10.5, y - 6.0, 21.0, 16.0), 15 * 16, 150 * 16)
+            painter.restore()
+            return
+
         eye_w = 21.0 + frame.held_amount * 1.6 + frame.fall_amount * 1.4
         eye_h = 22.0 + frame.held_amount * 1.8 + frame.fall_amount * 1.6
         open_ratio = max(0.08, 1.0 - frame.blink_amount)
@@ -462,7 +478,8 @@ class CatPainter:
             painter.setPen(QPen(QColor(64, 34, 18, 220), 2.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             arc_rect = QRectF(x - eye_w * 0.48, y - 3.0, eye_w * 0.96, 10.0)
-            painter.drawArc(arc_rect, 15 * 16, 150 * 16)
+            start = 195 * 16 if mood == Mood.SLEEPY else 15 * 16
+            painter.drawArc(arc_rect, start, 150 * 16)
             painter.restore()
             return
 
@@ -492,10 +509,24 @@ class CatPainter:
         painter.setBrush(_PUPIL)
         painter.drawEllipse(QRectF(x - 4.6, y - 6.8, 9.2, 13.6))
 
-        painter.setBrush(QColor(255, 255, 255, 240))
-        painter.drawEllipse(QRectF(x - 4.8, y - 5.6, 5.2, 5.2))
-        painter.setBrush(QColor(255, 255, 255, 170))
-        painter.drawEllipse(QRectF(x + 1.8, y + 2.0, 2.8, 2.8))
+        if mood == Mood.EXCITED:
+            star = QPainterPath()
+            for k in range(8):
+                a = k * (math.pi / 4.0) - math.pi * 0.5
+                r = 5.4 if k % 2 == 0 else 2.2
+                pt = QPointF(x - 1.5 + math.cos(a) * r, y - 2.0 + math.sin(a) * r)
+                if k == 0:
+                    star.moveTo(pt)
+                else:
+                    star.lineTo(pt)
+            star.closeSubpath()
+            painter.setBrush(QColor(255, 248, 185, 250))
+            painter.drawPath(star)
+        else:
+            painter.setBrush(QColor(255, 255, 255, 240))
+            painter.drawEllipse(QRectF(x - 4.8, y - 5.6, 5.2, 5.2))
+            painter.setBrush(QColor(255, 255, 255, 170))
+            painter.drawEllipse(QRectF(x + 1.8, y + 2.0, 2.8, 2.8))
 
         painter.restore()
 
@@ -510,6 +541,11 @@ class CatPainter:
             y1, y2 = (brow_y - 1.5, brow_y + dy_inner) if is_left else (brow_y + dy_inner, brow_y - 1.5)
             painter.setPen(QPen(QColor(92, 42, 18, 200), 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             painter.drawLine(QPointF(x1, y1), QPointF(x2, y2))
+        elif mood == Mood.FOCUSED:
+            brow_y = y - 14.5
+            y1, y2 = (brow_y + 0.5, brow_y + 2.2) if is_left else (brow_y + 2.2, brow_y + 0.5)
+            painter.setPen(QPen(QColor(72, 38, 18, 195), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(QPointF(x - 8.5, y1), QPointF(x + 8.5, y2))
 
         painter.restore()
 
@@ -536,11 +572,22 @@ class CatPainter:
         painter.setBrush(QColor(255, 240, 235, 190))
         painter.drawEllipse(QRectF(cx - 2.6, y - 1.8, 3.0, 1.8))
 
-        if frame.fall_amount > 0.55 or frame.dizzy_amount > 0.5:
+        if frame.fall_amount > 0.55 or frame.dizzy_amount > 0.5 or mood == Mood.DIZZY:
             # Cute surprised little 'o' mouth when tumbling/dizzy
             painter.setPen(QPen(QColor(86, 48, 28, 210), 1.9))
             painter.setBrush(QColor(156, 82, 74, 175))
             painter.drawEllipse(QRectF(cx - 4.2, y + 6.5, 8.4, 7.6))
+        elif mood == Mood.EXCITED:
+            painter.setPen(QPen(QColor(86, 48, 28, 215), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setBrush(QColor(210, 102, 92, 200))
+            grin = QPainterPath()
+            grin.moveTo(cx - 9.5, y + 7.2)
+            grin.quadTo(cx, y + 18.0, cx + 9.5, y + 7.2)
+            grin.closeSubpath()
+            painter.drawPath(grin)
+        elif mood == Mood.BORED:
+            painter.setPen(QPen(QColor(86, 48, 28, 205), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(QPointF(cx - 7.5, y + 10.0), QPointF(cx + 7.5, y + 10.0))
         else:
             painter.setPen(QPen(QColor(86, 48, 28, 210), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -550,6 +597,9 @@ class CatPainter:
             if mood == Mood.UPSET:
                 mouth.moveTo(cx - 9.0, y + 12.2)
                 mouth.quadTo(cx, y + 6.5, cx + 9.0, y + 12.2)
+            elif mood == Mood.SLEEPY:
+                mouth.moveTo(cx - 4.0, y + 9.0)
+                mouth.quadTo(cx, y + 12.2, cx + 4.0, y + 9.0)
             else:
                 mouth.moveTo(cx, y + 7.4)
                 mouth.quadTo(cx - 5.2, y + 13.4, cx - 10.2, y + 8.6)
@@ -602,4 +652,54 @@ class CatPainter:
             painter.setBrush(QColor(255, 224, 102, alpha))
             painter.drawPath(star)
 
+        painter.restore()
+
+    def _draw_cheek_blush(self, painter: QPainter, cx: float, y: float) -> None:
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        for sign in (-1.0, 1.0):
+            grad = QRadialGradient(cx + sign * 30.0, y, 10.0)
+            grad.setColorAt(0.0, QColor(244, 128, 120, 130))
+            grad.setColorAt(1.0, QColor(244, 128, 120, 0))
+            painter.setBrush(QBrush(grad))
+            painter.drawEllipse(QRectF(cx + sign * 30.0 - 10.0, y - 6.0, 20.0, 12.0))
+        painter.restore()
+
+    def _draw_focused_glasses(self, painter: QPainter, cx: float, y: float) -> None:
+        painter.save()
+        frame_pen = QPen(QColor(46, 54, 68, 225), 2.1)
+        painter.setPen(frame_pen)
+        painter.setBrush(QColor(205, 232, 245, 52))
+        painter.drawEllipse(QRectF(cx - 33.5, y - 12.0, 25.0, 24.0))
+        painter.drawEllipse(QRectF(cx + 8.5, y - 12.0, 25.0, 24.0))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawLine(QPointF(cx - 8.5, y - 2.0), QPointF(cx + 8.5, y - 2.0))
+        painter.restore()
+
+    def _draw_sleepy_zzz(self, painter: QPainter, x: float, y: float, phase: float) -> None:
+        painter.save()
+        font = painter.font()
+        font.setBold(True)
+        for idx, size in enumerate((10, 12, 14)):
+            drift = (phase * 0.7 + idx * 0.33) % 1.0
+            alpha = int(230 * (1.0 - abs(drift - 0.5) * 1.4))
+            alpha = max(60, min(235, alpha))
+            font.setPointSize(size)
+            painter.setFont(font)
+            painter.setPen(QColor(72, 108, 145, alpha))
+            painter.drawText(QPointF(x + idx * 8.0 + math.sin(phase + idx) * 2.0, y - drift * 22.0 - idx * 8.0), "z" if idx == 0 else "Z")
+        painter.restore()
+
+    def _draw_upset_puff(self, painter: QPainter, x: float, y: float, phase: float) -> None:
+        painter.save()
+        pulse = 0.88 + 0.14 * math.sin(phase * 6.0)
+        painter.translate(x, y)
+        painter.scale(pulse, pulse)
+        painter.setPen(QPen(QColor(185, 54, 42, 220), 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        for angle in (0, 90, 180, 270):
+            painter.save()
+            painter.rotate(angle)
+            painter.drawArc(QRectF(2.5, 2.5, 8.0, 8.0), 110 * 16, 110 * 16)
+            painter.restore()
         painter.restore()

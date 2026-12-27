@@ -1,4 +1,4 @@
-"""Application bootstrap tying together state, voice, monitors, games, UI, and storage."""
+"""Application bootstrap tying together state, moods, voice, monitors, games, UI, and storage."""
 
 from __future__ import annotations
 
@@ -22,13 +22,16 @@ from tinytufan.pet.dialogue import (
     FOCUS_START_LINES,
     FORGIVEN_LINES,
     GREETING_LINES,
+    UPSET_GAME_REFUSAL_LINES,
     UPSET_LINES,
     WATER_LINES,
     BilingualLine,
     pick_app_comment,
     pick_line,
+    pick_mood_line,
     select_display_text,
 )
+from tinytufan.pet.moods import Mood, MoodEngine
 from tinytufan.storage.database import AppSettings, Storage
 from tinytufan.ui.apology_dialog import ApologyDialog
 from tinytufan.ui.game_panels import CatchMeDialog, GuessNumberDialog, RpsDialog
@@ -63,14 +66,19 @@ def main(argv: list[str] | None = None) -> int:
     settings = storage.load_settings()
     voice = VoiceEngine(settings=_to_voice_settings(settings))
     scheduler = FeatureScheduler(settings=settings, clock=time.monotonic)
+    mood_engine = MoodEngine(clock=time.monotonic, is_upset=settings.is_upset)
     catch_game = CatchMeGame(target_catches=5)
     rng = random.Random()
 
-    window = PetWindow()
+    window = PetWindow(mood_engine=mood_engine)
     bubble = SpeechBubble()
     tray = TrayController(parent=app)
 
     open_dialogs: dict[str, QDialog] = {}
+
+    def persist_upset(is_upset: bool) -> None:
+        settings.is_upset = is_upset
+        storage.save_settings(settings)
 
     def say(line: BilingualLine, blocked_terms: tuple[str, ...] = (), duration_ms: int = 5500) -> None:
         bubble.show_message(select_display_text(line, settings.language), window.frameGeometry(), duration_ms)
@@ -93,6 +101,12 @@ def main(argv: list[str] | None = None) -> int:
     catch_timer.timeout.connect(hop_random)
 
     def open_game(kind: str) -> None:
+        # While upset, Tufan refuses games (but still delivers alerts).
+        if not mood_engine.can_play_games:
+            say(pick_line(UPSET_GAME_REFUSAL_LINES, rng))
+            return
+
+        mood_engine.record_interaction()
         if kind == "rps":
             dlg = RpsDialog(window)
             dlg.message_emitted.connect(lambda en, bn: say(BilingualLine(en, bn)))
@@ -107,8 +121,12 @@ def main(argv: list[str] | None = None) -> int:
             dlg = CatchMeDialog(catch_game, window)
 
             def start_catch() -> None:
+                if not mood_engine.can_play_games:
+                    say(pick_line(UPSET_GAME_REFUSAL_LINES, rng))
+                    return
                 catch_game.start()
                 catch_timer.start()
+                mood_engine.trigger_excited()
                 hop_random()
                 say(BilingualLine("Try to catch me!", "আমাকে ধরার চেষ্টা করো!"))
 
@@ -123,12 +141,14 @@ def main(argv: list[str] | None = None) -> int:
             dlg.show()
 
     def on_pet_clicked() -> None:
+        mood_engine.record_interaction()
         if not catch_game.active:
             return
         won = catch_game.record_catch()
         dlg = open_dialogs.get("catch")
         if won:
             catch_timer.stop()
+            mood_engine.trigger_happy()
             if isinstance(dlg, CatchMeDialog):
                 dlg.refresh_status("You caught me! Great reflexes!")
             say(BilingualLine("You caught me! Great reflexes!", "ধরে ফেলেছো! দারুণ রিফ্লেক্স!"))
@@ -136,6 +156,17 @@ def main(argv: list[str] | None = None) -> int:
             if isinstance(dlg, CatchMeDialog):
                 dlg.refresh_status()
             hop_random()
+
+    def on_mood_selected(mood: Mood) -> None:
+        mood_engine.force_mood(mood)
+        if mood == Mood.UPSET:
+            persist_upset(True)
+        else:
+            persist_upset(False)
+        window.physics.mood = mood
+        window.animator.mood = mood
+        window.update()
+        say(pick_mood_line(mood, rng))
 
     def toggle_focus() -> None:
         if scheduler.focus_phase is None:
@@ -155,7 +186,9 @@ def main(argv: list[str] | None = None) -> int:
         def on_saved(updated: AppSettings) -> None:
             nonlocal settings
             old_autostart = settings.start_with_windows
+            updated.is_upset = mood_engine.is_upset
             settings = updated
+            storage.save_settings(settings)
             scheduler.update_settings(updated)
             voice.update_settings(_to_voice_settings(updated))
             if updated.start_with_windows != old_autostart:
@@ -180,6 +213,8 @@ def main(argv: list[str] | None = None) -> int:
         events = scheduler.poll(battery=battery, active_process=proc, reminders=reminders)
         for ev in events:
             if ev.kind == "focus_done":
+                mood_engine.set_focus_active(False)
+                mood_engine.trigger_happy()
                 say(pick_line(FOCUS_BREAK_LINES, rng))
             elif ev.kind == "break_done":
                 window.set_focus_active(False)
@@ -211,9 +246,10 @@ def main(argv: list[str] | None = None) -> int:
     window.settings_requested.connect(open_settings)
     window.focus_toggle_requested.connect(toggle_focus)
     window.game_requested.connect(open_game)
+    window.mood_selected.connect(on_mood_selected)
     window.pet_clicked.connect(on_pet_clicked)
-    window.tumble_upset_triggered.connect(lambda: say(pick_line(UPSET_LINES, rng)))
-    window.apologized.connect(lambda: say(pick_line(FORGIVEN_LINES, rng)))
+    window.tumble_upset_triggered.connect(lambda: (persist_upset(True), say(pick_line(UPSET_LINES, rng))))
+    window.apologized.connect(lambda: (persist_upset(False), say(pick_line(FORGIVEN_LINES, rng))))
     window.apology_dialog_requested.connect(open_apology_dialog)
 
     def quit_app() -> None:
@@ -237,6 +273,9 @@ def main(argv: list[str] | None = None) -> int:
     window.start_animation()
     monitor_timer.start()
 
-    QTimer.singleShot(600, lambda: say(pick_line(GREETING_LINES, rng)))
+    if mood_engine.is_upset:
+        QTimer.singleShot(600, lambda: say(pick_line(UPSET_LINES, rng)))
+    else:
+        QTimer.singleShot(600, lambda: say(pick_line(GREETING_LINES, rng)))
 
     return app.exec()

@@ -31,6 +31,7 @@ class AnimationFrame:
     dizzy_amount: float = 0.0 # 0..1 smooth blend into dizzy stars/eyes
     dizzy_phase: float = 0.0  # Spinning phase for dizzy stars
     fall_amount: float = 0.0  # 0..1 smooth blend into falling/tumbling pose
+    mood_phase: float = 0.0   # Continuous phase for mood accents (Zzz, steam puff, sparkle)
 
 
 def _smoothstep(t: float) -> float:
@@ -43,11 +44,7 @@ def _damp(current: float, target: float, rate: float, dt: float) -> float:
 
 
 class CatAnimator:
-    """Advances Tufan's animations smoothly across all behavior states.
-
-    Designed with explicit ``dt`` stepping and an injectable ``random.Random``
-    instance so unit tests can drive exact timelines without sleeping.
-    """
+    """Advances Tufan's animations smoothly across all behavior states and moods."""
 
     BLINK_DURATION = 0.16
     DOUBLE_BLINK_GAP = 0.12
@@ -73,7 +70,6 @@ class CatAnimator:
         self._twitch_timer = 0.0
         self._next_twitch_in = self._rng.uniform(4.5, 9.0)
 
-        # Smoothly blended state pose channels
         self._rotation_deg = 0.0
         self._held_amount = 0.0
         self._fall_amount = 0.0
@@ -86,7 +82,6 @@ class CatAnimator:
         return self._elapsed
 
     def trigger_squash(self, strength: float) -> None:
-        """Apply a juicy landing squash that springs smoothly back to (1, 1)."""
         s = max(0.0, min(1.0, strength))
         self._squash_x = 1.0 + 0.24 * s
         self._squash_y = 1.0 - 0.22 * s
@@ -96,7 +91,6 @@ class CatAnimator:
         dt: float,
         rotation_deg: float | None = None,
     ) -> AnimationFrame:
-        """Advance simulation by ``dt`` seconds (clamped for safety)."""
         if dt < 0.0:
             dt = 0.0
         elif dt > 0.1:
@@ -106,7 +100,7 @@ class CatAnimator:
         if rotation_deg is not None:
             self._rotation_deg = rotation_deg
 
-        # Smoothly blend state poses so every transition flows naturally.
+        is_dizzy = self.state == PetState.DIZZY or self.mood == Mood.DIZZY
         self._held_amount = _damp(
             self._held_amount, 1.0 if self.state == PetState.DRAGGED else 0.0, 14.0, dt
         )
@@ -116,11 +110,8 @@ class CatAnimator:
             14.0,
             dt,
         )
-        self._dizzy_amount = _damp(
-            self._dizzy_amount, 1.0 if self.state == PetState.DIZZY else 0.0, 10.0, dt
-        )
+        self._dizzy_amount = _damp(self._dizzy_amount, 1.0 if is_dizzy else 0.0, 10.0, dt)
 
-        # Spring squash/stretch smoothly back toward neutral
         target_sx = 1.0 - 0.06 * self._held_amount - 0.04 * self._fall_amount
         target_sy = 1.0 + 0.08 * self._held_amount + 0.05 * self._fall_amount
         self._squash_x = _damp(self._squash_x, target_sx, 11.0, dt)
@@ -131,7 +122,6 @@ class CatAnimator:
         return self._build_frame(left_twitch, right_twitch)
 
     def current_frame(self) -> AnimationFrame:
-        """Return the current pose without advancing time."""
         left_twitch, right_twitch = self._current_ear_twitch()
         return self._build_frame(left_twitch, right_twitch)
 
@@ -182,44 +172,90 @@ class CatAnimator:
 
     def _build_frame(self, left_twitch: float, right_twitch: float) -> AnimationFrame:
         t = self._elapsed
+        m = self.mood
 
-        # Breathing: gentle, calm ~0.36 Hz cycle
-        breath_wave = math.sin(t * 2.25)
-        breath_offset = breath_wave * 1.9
+        # Mood-driven breathing & bounce rhythm
+        if m == Mood.EXCITED:
+            breath_speed, breath_amp = 4.6, 3.6
+        elif m == Mood.HAPPY:
+            breath_speed, breath_amp = 2.9, 2.5
+        elif m == Mood.SLEEPY:
+            breath_speed, breath_amp = 1.15, 2.4
+        elif m == Mood.BORED:
+            breath_speed, breath_amp = 1.5, 1.7
+        elif m == Mood.FOCUSED:
+            breath_speed, breath_amp = 1.9, 1.4
+        elif m == Mood.UPSET:
+            breath_speed, breath_amp = 3.2, 2.0
+        else:
+            breath_speed, breath_amp = 2.25, 1.9
+
+        breath_wave = math.sin(t * breath_speed)
+        breath_offset = breath_wave * breath_amp
         breath_scale_x = 1.0 + breath_wave * 0.022
         breath_scale_y = 1.0 - breath_wave * 0.018
 
-        # Tail: faster expressive wag while held or falling/tumbling
-        tail_speed = 1.85 + 2.4 * self._fall_amount + 1.2 * self._held_amount
-        tail_amp = 18.0 + 10.0 * self._fall_amount + 5.0 * self._held_amount
+        # Tail speed & amplitude per mood
+        if m == Mood.EXCITED:
+            tail_speed, tail_amp = 4.2, 28.0
+        elif m == Mood.HAPPY:
+            tail_speed, tail_amp = 2.8, 22.0
+        elif m == Mood.SLEEPY:
+            tail_speed, tail_amp = 0.7, 7.0
+        elif m == Mood.BORED:
+            tail_speed, tail_amp = 1.0, 10.0
+        elif m == Mood.UPSET:
+            tail_speed, tail_amp = 3.5, 24.0
+        elif m == Mood.FOCUSED:
+            tail_speed, tail_amp = 1.2, 11.0
+        else:
+            tail_speed, tail_amp = 1.85, 18.0
+
+        tail_speed += 2.4 * self._fall_amount + 1.2 * self._held_amount
+        tail_amp += 10.0 * self._fall_amount + 5.0 * self._held_amount
         tail_angle = math.sin(t * tail_speed) * tail_amp + math.sin(t * tail_speed * 2.0 + 0.6) * 4.5
         tail_tip_curl = math.sin(t * tail_speed - 1.1) * (16.0 + 8.0 * self._fall_amount)
 
-        # Leg swinging: alternating pendulum while perched, kicking slightly when held/falling
+        # Leg swinging per state & mood
         if self.state == PetState.PERCHED:
-            swing_gain = 1.0
-            swing_speed = 2.65
+            if m == Mood.EXCITED:
+                swing_gain, swing_speed = 1.45, 4.4
+            elif m == Mood.HAPPY:
+                swing_gain, swing_speed = 1.2, 3.2
+            elif m == Mood.SLEEPY:
+                swing_gain, swing_speed = 0.2, 1.0
+            elif m == Mood.BORED:
+                swing_gain, swing_speed = 0.65, 1.5
+            elif m == Mood.UPSET:
+                swing_gain, swing_speed = 0.55, 3.6
+            elif m == Mood.FOCUSED:
+                swing_gain, swing_speed = 0.35, 1.8
+            else:
+                swing_gain, swing_speed = 1.0, 2.65
         elif self.state == PetState.DRAGGED:
-            swing_gain = 1.35
-            swing_speed = 4.2
+            swing_gain, swing_speed = 1.35, 4.2
         elif self.state in (PetState.FALLING, PetState.TUMBLING):
-            swing_gain = 1.65
-            swing_speed = 7.5
+            swing_gain, swing_speed = 1.65, 7.5
         elif self.state == PetState.DIZZY:
-            swing_gain = 0.45
-            swing_speed = 3.0
+            swing_gain, swing_speed = 0.45, 3.0
         else:
-            swing_gain = 0.15
-            swing_speed = 2.65
+            swing_gain, swing_speed = 0.15, 2.65
 
         leg_swing_left = math.sin(t * swing_speed) * 13.5 * swing_gain
         leg_swing_right = math.sin(t * swing_speed + math.pi) * 13.5 * swing_gain
+
+        # Blink floor for sleepy / bored droopy eyes
+        blink = self._blink_amount
+        if m == Mood.BORED:
+            blink = max(blink, 0.38)
+        elif m == Mood.SLEEPY:
+            blink = 0.95
 
         return AnimationFrame(
             breath_offset=breath_offset,
             breath_scale_x=breath_scale_x,
             breath_scale_y=breath_scale_y,
-            blink_amount=self._blink_amount,
+            blink_amount=blink,
             tail_angle=tail_angle,
             tail_tip_curl=tail_tip_curl,
             leg_swing_left=leg_swing_left,
@@ -233,4 +269,5 @@ class CatAnimator:
             dizzy_amount=self._dizzy_amount,
             dizzy_phase=t * 4.8,
             fall_amount=self._fall_amount,
+            mood_phase=t,
         )
