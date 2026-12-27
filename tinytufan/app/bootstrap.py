@@ -6,7 +6,7 @@ import random
 import sys
 import time
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QDialog
 
 from tinytufan import __app_name__
@@ -46,11 +46,19 @@ from tinytufan.voice.engine import VoiceEngine
 def _to_voice_settings(s: AppSettings) -> VoiceSettings:
     return VoiceSettings(
         voice_enabled=s.voice_enabled,
+        volume=s.voice_volume,
+        muted=s.voice_muted,
         english_voice_enabled=s.english_voice_enabled,
         bangla_voice_enabled=s.bangla_voice_enabled,
         azure_speech_key=s.azure_speech_key,
         azure_speech_region=s.azure_speech_region,
     )
+
+
+class _NoticeBridge(QObject):
+    """Safely marshals background voice error notices onto the Qt UI thread."""
+
+    voice_notice = Signal(str, str)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -62,9 +70,13 @@ def main(argv: list[str] | None = None) -> int:
     if not guard.acquire():
         return 0
 
+    notice_bridge = _NoticeBridge(app)
     storage = Storage()
     settings = storage.load_settings()
-    voice = VoiceEngine(settings=_to_voice_settings(settings))
+    voice = VoiceEngine(
+        settings=_to_voice_settings(settings),
+        error_notifier=lambda code, msg: notice_bridge.voice_notice.emit(code, msg),
+    )
     scheduler = FeatureScheduler(settings=settings, clock=time.monotonic)
     mood_engine = MoodEngine(clock=time.monotonic, is_upset=settings.is_upset)
     catch_game = CatchMeGame(target_catches=5)
@@ -237,6 +249,9 @@ def main(argv: list[str] | None = None) -> int:
     monitor_timer.timeout.connect(poll_monitors)
 
     # Wire signals
+    notice_bridge.voice_notice.connect(
+        lambda _code, msg: bubble.show_message(msg, window.frameGeometry(), 7000)
+    )
     guard.activation_requested.connect(window.bring_to_front)
     tray.show_requested.connect(window.bring_to_front)
     tray.settings_requested.connect(open_settings)

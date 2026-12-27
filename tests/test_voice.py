@@ -1,9 +1,18 @@
 """Unit tests for voice privacy sanitization, SSML, fake engine, and async queue."""
 
+import io
 import threading
+import wave
+from pathlib import Path
 
 from tinytufan.voice.base import BANGLA_VOICE_NAME, VoiceSettings, sanitize_bangla_text
-from tinytufan.voice.engine import VoiceEngine, build_bangla_ssml, synthesize_azure_bangla
+from tinytufan.voice.cache import AudioCache
+from tinytufan.voice.engine import (
+    VoiceEngine,
+    build_bangla_ssml,
+    scale_pcm_wav_volume,
+    synthesize_azure_bangla,
+)
 from tinytufan.voice.fake import FakeVoiceEngine
 
 
@@ -76,3 +85,88 @@ def test_voice_engine_runs_off_main_thread_with_injected_backends() -> None:
         assert played_wav == [b"RIFFfake"]
     finally:
         engine.stop()
+
+
+def test_voice_engine_caches_repeated_bangla_and_notifies_once(tmp_path: Path) -> None:
+    synth_calls = 0
+    played = 0
+    done = threading.Event()
+    notices: list[str] = []
+
+    def counting_synth(text: str, key: str, region: str) -> bytes:
+        nonlocal synth_calls
+        synth_calls += 1
+        return b"RIFFcached"
+
+    def counting_play(data: bytes, volume: int) -> None:
+        nonlocal played
+        played += 1
+        if played == 2:
+            done.set()
+
+    engine = VoiceEngine(
+        settings=VoiceSettings(azure_speech_key="k", azure_speech_region="r"),
+        bangla_synthesizer=counting_synth,
+        wav_player=counting_play,
+        cache=AudioCache(tmp_path / "cache"),
+        error_notifier=lambda code, _msg: notices.append(code),
+    )
+    try:
+        engine.speak("হ্যালো বন্ধু", "bn")
+        engine.speak("হ্যালো বন্ধু", "bn")
+        assert done.wait(timeout=3.0)
+        assert synth_calls == 1
+        assert played == 2
+        assert notices == []
+    finally:
+        engine.stop()
+
+
+def test_missing_key_and_offline_notify_once_and_respect_mute(tmp_path: Path) -> None:
+    notices: list[str] = []
+    failed_done = threading.Event()
+
+    def failing_synth(text: str, key: str, region: str) -> None:
+        failed_done.set()
+        return None
+
+    engine = VoiceEngine(
+        settings=VoiceSettings(azure_speech_key="", azure_speech_region=""),
+        bangla_synthesizer=failing_synth,
+        cache=AudioCache(tmp_path / "cache"),
+        error_notifier=lambda code, _msg: notices.append(code),
+    )
+    try:
+        # Missing key notifies only once
+        engine.speak("হ্যালো", "bn")
+        engine.speak("আবার হ্যালো", "bn")
+        assert notices == ["missing_key"]
+
+        # Network failure notifies only once and never crashes
+        engine.update_settings(VoiceSettings(azure_speech_key="k", azure_speech_region="r"))
+        engine.speak("হ্যালো", "bn")
+        engine.speak("আবার হ্যালো", "bn")
+        assert failed_done.wait(timeout=3.0)
+        assert notices.count("network_error") <= 1
+
+        # Muted suppresses further calls
+        notices.clear()
+        engine.update_settings(VoiceSettings(muted=True, azure_speech_key="", azure_speech_region=""))
+        engine.speak("হ্যালো", "bn")
+        assert notices == []
+    finally:
+        engine.stop()
+
+
+def test_scale_pcm_wav_volume_attenuates_samples() -> None:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes((10000).to_bytes(2, "little", signed=True) * 10)
+    raw = buf.getvalue()
+    scaled = scale_pcm_wav_volume(raw, 50)
+    with wave.open(io.BytesIO(scaled), "rb") as w:
+        sample = int.from_bytes(w.readframes(1), "little", signed=True)
+    assert 4900 <= sample <= 5100

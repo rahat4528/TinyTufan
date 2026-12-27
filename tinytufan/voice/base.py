@@ -15,6 +15,8 @@ class VoiceSettings:
     """Runtime voice settings passed to the speech engine."""
 
     voice_enabled: bool = True
+    volume: int = 90                   # 0..100
+    muted: bool = False
     english_voice_enabled: bool = True
     bangla_voice_enabled: bool = True
     azure_speech_key: str = ""

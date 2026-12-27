@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from PySide6.QtCore import QDateTime, Signal
+from PySide6.QtCore import QDateTime, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QSlider,
     QSpinBox,
     QTabWidget,
     QVBoxLayout,
@@ -90,9 +91,20 @@ class SettingsWindow(QDialog):
         form.addRow("Language:", self._lang)
 
         self._voice_enabled = QCheckBox("Enable voice", tab)
+        self._voice_muted = QCheckBox("Mute audio (show bubbles only)", tab)
+        self._volume_slider = QSlider(Qt.Orientation.Horizontal, tab)
+        self._volume_slider.setRange(0, 100)
+        self._volume_label = QLabel("90%", tab)
+        self._volume_slider.valueChanged.connect(lambda v: self._volume_label.setText(f"{v}%"))
+        vol_row = QHBoxLayout()
+        vol_row.addWidget(self._volume_slider)
+        vol_row.addWidget(self._volume_label)
+
         self._en_voice = QCheckBox("English offline male voice (Windows SAPI)", tab)
         self._bn_voice = QCheckBox("Bangla online voice (Azure bn-BD-PradeepNeural)", tab)
         form.addRow(self._voice_enabled)
+        form.addRow(self._voice_muted)
+        form.addRow("Volume:", vol_row)
         form.addRow(self._en_voice)
         form.addRow(self._bn_voice)
 
@@ -186,6 +198,8 @@ class SettingsWindow(QDialog):
         idx = self._lang.findData(s.language)
         self._lang.setCurrentIndex(max(0, idx))
         self._voice_enabled.setChecked(s.voice_enabled)
+        self._voice_muted.setChecked(s.voice_muted)
+        self._volume_slider.setValue(max(0, min(100, s.voice_volume)))
         self._en_voice.setChecked(s.english_voice_enabled)
         self._bn_voice.setChecked(s.bangla_voice_enabled)
         self._azure_key.setText(s.azure_speech_key)
@@ -204,6 +218,8 @@ class SettingsWindow(QDialog):
         return AppSettings(
             language=str(self._lang.currentData()),
             voice_enabled=self._voice_enabled.isChecked(),
+            voice_volume=self._volume_slider.value(),
+            voice_muted=self._voice_muted.isChecked(),
             english_voice_enabled=self._en_voice.isChecked(),
             bangla_voice_enabled=self._bn_voice.isChecked(),
             azure_speech_key=self._azure_key.text().strip(),
