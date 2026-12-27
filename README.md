@@ -4,14 +4,26 @@ A playful, soft-3D-styled male desktop cat companion for Windows 10 and 11 that 
 
 See [BLUEPRINT.md](BLUEPRINT.md), [AUDIT.md](AUDIT.md), [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md), and [docs/LICENSES.md](docs/LICENSES.md).
 
-## Setup & Running from Source
+## Easy Install on Windows (Recommended — No Python Needed)
+
+1. Go to the **Releases** page on GitHub and download **`TinyTufan-Windows-Portable.zip`**.
+2. Extract (unzip) the folder anywhere.
+3. Double-click **`install.bat`** to install TinyTufan to `%LOCALAPPDATA%\TinyTufan` and create **Desktop** and **Start Menu** shortcuts (no admin rights required).
+   - Or just double-click **`TinyTufan.exe`** to run portably without installing.
+
+To uninstall later, run **`%LOCALAPPDATA%\TinyTufan\uninstall.bat`**.
+
+## Run from Source (Developers)
 
 Requires **Python 3.10+** on Windows 10 or 11.
 
-Double-click **`run.bat`** (or run it from Command Prompt / PowerShell):
-1. Creates `.venv` automatically if missing.
-2. Installs pinned dependencies from `requirements.txt` (`PySide6==6.12.1`, `psutil==7.2.2`, `pywin32==312`).
-3. Launches Tufan silently via `pythonw.exe`.
+```powershell
+git clone https://github.com/rahat4528/TinyTufan.git
+cd TinyTufan
+.\run.bat
+```
+
+`run.bat` automatically creates `.venv`, installs pinned dependencies from `requirements.txt` (`PySide6==6.12.1`, `psutil==7.2.2`, `pywin32==312`), and launches Tufan silently via `pythonw.exe`.
 
 For development & tests:
 ```powershell
@@ -37,7 +49,7 @@ python -m venv .venv
   - **Feed treat** & **Pet Tufan** animations (no harsh penalties for being away).
   - **Window-top walking** (geometry-only via `win32gui.EnumWindows`, no window titles or screenshots; off by default).
   - **3 original character skins:** `Tufan (Ginger)` (default), `Midnight (Tuxedo)`, `Cloud (Snow)`.
-- **AI Chat & Push-to-Talk Voice:** *Not enabled yet* — pending approval of service, cost, and privacy proposal (off by default).
+- **AI Chat & Push-to-Talk Voice:** Off by default — awaiting provider/privacy approval.
 
 ## Azure Speech API Key (Optional, for Bangla Voice)
 
@@ -52,13 +64,7 @@ python -m venv .venv
 build.bat
 ```
 
-Output: `dist\TinyTufan\TinyTufan.exe` (heavy unused Qt modules like `QtWebEngine`, `QtPdf`, `QtQuick`, `QtQml`, `Qt3DCore`, and `QtMultimedia` excluded).
-
-### Clean-PC Test Steps
-
-1. Copy the entire `dist\TinyTufan\` folder to a Windows 10/11 PC **without Python**.
-2. Double-click `TinyTufan.exe` and confirm Tufan appears with no console window and a tray icon.
-3. Follow [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md) for drag/double-click/apology, voice, games, reminders, size/click-through, skins, window-top walking, and clean tray exit.
+Output: `dist\TinyTufan\TinyTufan.exe`. Run `install.bat` afterward to install locally with shortcuts.
 
 ## Privacy & Logs
 
@@ -70,6 +76,7 @@ Output: `dist\TinyTufan\TinyTufan.exe` (heavy unused Qt modules like `QtWebEngin
 
 - **Can't click Tufan:** Click-through mode is probably ON. Right-click the **TinyTufan** tray icon → uncheck **Click-through mode**.
 - **Tufan hidden or off-screen:** Right-click the tray icon → **Show Tufan** (or launch `TinyTufan.exe` again).
+- **Windows SmartScreen warning:** Expected for unsigned locally built apps; click *More info → Run anyway*.
 - **No English voice:** Check Windows *Settings → Time & language → Speech* for an installed male English voice (David/Mark/etc.).
 - **No Bangla voice:** Check your Azure key, region, internet connection, **Mute**, and **Volume** in Settings.
 - **Reset local data:** Quit TinyTufan and delete `%APPDATA%\TinyTufan\tinytufan.db` (and optionally `audio_cache\`).
