@@ -1,0 +1,15 @@
+name: Feature Request
+description: Suggest an improvement or extra for TinyTufan
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Describe your idea
+    validations:
+      required: true
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Privacy / offline impact (if any)
+      description: Does this require internet access or extra Windows permissions?
