@@ -9,6 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from tinytufan.storage.secrets import protect_secret, unprotect_secret
+
 
 def default_data_dir() -> Path:
     """Return %APPDATA%\\TinyTufan (or user home fallback if unset)."""
@@ -28,6 +30,8 @@ class AppSettings:
 
     language: str = "both"             # "en", "bn", or "both"
     voice_enabled: bool = True
+    voice_volume: int = 90             # 0..100
+    voice_muted: bool = False
     english_voice_enabled: bool = True
     bangla_voice_enabled: bool = True
     azure_speech_key: str = ""         # User-supplied only; never bundled
@@ -55,6 +59,7 @@ class Reminder:
 
 _BOOL_FIELDS = {
     "voice_enabled",
+    "voice_muted",
     "english_voice_enabled",
     "bangla_voice_enabled",
     "app_comments_enabled",
@@ -62,6 +67,7 @@ _BOOL_FIELDS = {
     "is_upset",
 }
 _INT_FIELDS = {
+    "voice_volume",
     "focus_minutes",
     "break_minutes",
     "water_interval_minutes",
@@ -121,13 +127,16 @@ class Storage:
                     data[key] = int(raw)
                 except ValueError:
                     pass
+            elif key == "azure_speech_key":
+                data[key] = unprotect_secret(raw)
             else:
                 data[key] = raw
         return AppSettings(**data)
 
     def save_settings(self, settings: AppSettings) -> None:
-        """Persist all settings atomically."""
+        """Persist all settings atomically, encrypting secrets with Windows DPAPI."""
         payload = asdict(settings)
+        payload["azure_speech_key"] = protect_secret(settings.azure_speech_key)
         with self._conn:
             self._conn.executemany(
                 """
