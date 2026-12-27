@@ -14,15 +14,29 @@ from PySide6.QtWidgets import (
 
 from tinytufan.storage.database import Storage
 from tinytufan.ui.speech_bubble import choose_bilingual_font
-from tinytufan.ui.theme import dialog_stylesheet, secondary_button_style
+from tinytufan.ui.theme import (
+    CARD_DARK,
+    CARD_LIGHT,
+    CREAM,
+    INK,
+    ORANGE,
+    dialog_stylesheet,
+    secondary_button_style,
+)
 
 
 class _BarChartWidget(QWidget):
-    """Lightweight warm-styled bar chart rendered purely with QPainter."""
+    """Lightweight warm-styled bar chart rendered purely with QPainter (light & dark mode)."""
 
-    def __init__(self, data: list[tuple[str, int]], parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        data: list[tuple[str, int]],
+        parent: QWidget | None = None,
+        dark_mode: bool = False,
+    ) -> None:
         super().__init__(parent)
         self._data = data
+        self._dark_mode = dark_mode
         self.setMinimumSize(360, 180)
 
     def set_data(self, data: list[tuple[str, int]]) -> None:
@@ -34,14 +48,16 @@ class _BarChartWidget(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         w = float(self.width())
         h = float(self.height())
-        p.fillRect(QRectF(0, 0, w, h), QColor("#FFFDF9"))
+        bg = QColor(CARD_DARK if self._dark_mode else CARD_LIGHT)
+        fg = QColor(CREAM if self._dark_mode else INK)
+        p.fillRect(QRectF(0, 0, w, h), bg)
 
         pad_l, pad_r, pad_t, pad_b = 18.0, 18.0, 22.0, 32.0
         chart_w = max(10.0, w - pad_l - pad_r)
         chart_h = max(10.0, h - pad_t - pad_b)
 
         # Baseline
-        p.setPen(QPen(QColor("#D7A06A"), 1.2))
+        p.setPen(QPen(QColor(ORANGE), 1.2))
         p.drawLine(int(pad_l), int(pad_t + chart_h), int(pad_l + chart_w), int(pad_t + chart_h))
 
         if not self._data:
@@ -59,13 +75,13 @@ class _BarChartWidget(QWidget):
 
             if bar_h > 1.0:
                 grad = QLinearGradient(x, y, x, pad_t + chart_h)
-                grad.setColorAt(0.0, QColor("#F2A65A"))
+                grad.setColorAt(0.0, QColor(ORANGE))
                 grad.setColorAt(1.0, QColor("#C66A2B"))
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(grad)
                 p.drawRoundedRect(QRectF(x, y, bar_w, bar_h), 5.0, 5.0)
 
-            p.setPen(QColor("#3B2416"))
+            p.setPen(fg)
             if mins > 0:
                 p.drawText(QRectF(x - 6, y - 18, bar_w + 12, 16), Qt.AlignmentFlag.AlignCenter, f"{mins}m")
             label = day_iso[5:]  # MM-DD
@@ -88,7 +104,7 @@ class StatsDialog(QDialog):
 
         self._summary = QLabel("", self)
         self._summary.setFont(font)
-        self._chart = _BarChartWidget([], self)
+        self._chart = _BarChartWidget([], self, dark_mode=dark_mode)
 
         close_btn = QPushButton("Close", self)
         close_btn.setStyleSheet(secondary_button_style(dark_mode))

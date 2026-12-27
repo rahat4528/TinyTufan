@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -50,6 +51,7 @@ class TodoDialog(QDialog):
         top.addWidget(self._input)
         top.addWidget(add_btn)
 
+        self._count_label = QLabel("", self)
         self._list = QListWidget(self)
         self._list.itemChanged.connect(self._on_item_changed)
 
@@ -57,6 +59,9 @@ class TodoDialog(QDialog):
         self._nudge_cb.setChecked(nudges_enabled)
         self._nudge_cb.toggled.connect(self.nudges_toggled.emit)
 
+        clear_done_btn = QPushButton("Clear Done", self)
+        clear_done_btn.setStyleSheet(secondary_button_style(dark_mode))
+        clear_done_btn.clicked.connect(self._on_clear_done)
         del_btn = QPushButton("Delete Selected", self)
         del_btn.setStyleSheet(danger_button_style())
         del_btn.clicked.connect(self._on_delete)
@@ -66,11 +71,13 @@ class TodoDialog(QDialog):
 
         footer = QHBoxLayout()
         footer.addWidget(del_btn)
+        footer.addWidget(clear_done_btn)
         footer.addStretch()
         footer.addWidget(close_btn)
 
         layout = QVBoxLayout(self)
         layout.addLayout(top)
+        layout.addWidget(self._count_label)
         layout.addWidget(self._list)
         layout.addWidget(self._nudge_cb)
         layout.addLayout(footer)
@@ -85,7 +92,13 @@ class TodoDialog(QDialog):
     def refresh(self) -> None:
         self._refreshing = True
         self._list.clear()
-        for task in self._storage.list_todos(include_completed=True):
+        tasks = self._storage.list_todos(include_completed=True)
+        open_count = sum(1 for t in tasks if not t.completed)
+        done_count = len(tasks) - open_count
+        self._count_label.setText(
+            f"{open_count} open  ·  {done_count} done" if tasks else "No tasks yet — add one above!"
+        )
+        for task in tasks:
             item = QListWidgetItem(task.text)
             item.setData(Qt.ItemDataRole.UserRole, task.id)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
@@ -98,6 +111,12 @@ class TodoDialog(QDialog):
                 item.setFont(f)
             self._list.addItem(item)
         self._refreshing = False
+
+    def _on_clear_done(self) -> None:
+        for task in self._storage.list_todos(include_completed=True):
+            if task.completed:
+                self._storage.delete_todo(task.id)
+        self.refresh()
 
     def _on_add(self) -> None:
         text = self._input.text().strip()
