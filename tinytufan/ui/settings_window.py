@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from tinytufan.storage.database import AppSettings, Storage
+from tinytufan.storage.database import WEEKDAY_NAMES, AppSettings, Storage, parse_weekly_days
 from tinytufan.ui.speech_bubble import choose_bilingual_font
 
 
@@ -151,9 +151,20 @@ class SettingsWindow(QDialog):
         self._focus_quiet = QCheckBox("Quiet mode during focus (suppress app comments)", tab)
         form.addRow(self._focus_quiet)
 
+        self._water_enabled = QCheckBox("Water alert every (min):", tab)
         self._water_min = QSpinBox(tab)
         self._water_min.setRange(5, 240)
-        form.addRow("Water alert every (min):", self._water_min)
+        form.addRow(self._water_enabled, self._water_min)
+
+        self._eye_enabled = QCheckBox("Eye break every (min):", tab)
+        self._eye_min = QSpinBox(tab)
+        self._eye_min.setRange(5, 180)
+        form.addRow(self._eye_enabled, self._eye_min)
+
+        self._posture_enabled = QCheckBox("Posture break every (min):", tab)
+        self._posture_min = QSpinBox(tab)
+        self._posture_min.setRange(5, 240)
+        form.addRow(self._posture_enabled, self._posture_min)
 
         self._bat_low = QSpinBox(tab)
         self._bat_low.setRange(5, 50)
@@ -169,6 +180,15 @@ class SettingsWindow(QDialog):
         self._app_cooldown = QSpinBox(tab)
         self._app_cooldown.setRange(1, 120)
         form.addRow("App comment cooldown (min):", self._app_cooldown)
+
+        self._ignored_apps = QLineEdit(tab)
+        self._ignored_apps.setPlaceholderText("e.g. notepad.exe, calc.exe")
+        form.addRow("Ignored apps (process names):", self._ignored_apps)
+
+        self._todo_nudges = QCheckBox("Gentle to-do nudges every (min):", tab)
+        self._todo_nudge_min = QSpinBox(tab)
+        self._todo_nudge_min.setRange(5, 240)
+        form.addRow(self._todo_nudges, self._todo_nudge_min)
         return tab
 
     def _build_reminders_tab(self) -> QWidget:
@@ -187,6 +207,14 @@ class SettingsWindow(QDialog):
         self._reminder_recurrence = QComboBox(tab)
         self._reminder_recurrence.addItem("One-time", "once")
         self._reminder_recurrence.addItem("Daily", "daily")
+        self._reminder_recurrence.addItem("Weekly", "weekly")
+
+        self._day_checks: dict[str, QCheckBox] = {}
+        days_row = QHBoxLayout()
+        for name in WEEKDAY_NAMES:
+            cb = QCheckBox(name.capitalize(), tab)
+            self._day_checks[name] = cb
+            days_row.addWidget(cb)
 
         add_btn = QPushButton("Add Reminder", tab)
         add_btn.clicked.connect(self._on_add_reminder)
@@ -203,6 +231,7 @@ class SettingsWindow(QDialog):
 
         layout.addWidget(self._reminder_text)
         layout.addLayout(row)
+        layout.addLayout(days_row)
         layout.addWidget(self._reminder_list)
         layout.addWidget(del_btn)
         return tab
@@ -222,11 +251,19 @@ class SettingsWindow(QDialog):
         self._focus_min.setValue(s.focus_minutes)
         self._break_min.setValue(s.break_minutes)
         self._focus_quiet.setChecked(s.focus_quiet_mode)
+        self._water_enabled.setChecked(s.water_enabled)
         self._water_min.setValue(s.water_interval_minutes)
+        self._eye_enabled.setChecked(s.eye_break_enabled)
+        self._eye_min.setValue(s.eye_break_minutes)
+        self._posture_enabled.setChecked(s.posture_break_enabled)
+        self._posture_min.setValue(s.posture_break_minutes)
         self._bat_low.setValue(s.battery_low_percent)
         self._bat_full.setValue(s.battery_full_percent)
         self._app_comments.setChecked(s.app_comments_enabled)
         self._app_cooldown.setValue(s.app_comment_cooldown_minutes)
+        self._ignored_apps.setText(s.ignored_apps)
+        self._todo_nudges.setChecked(s.todo_nudges_enabled)
+        self._todo_nudge_min.setValue(s.todo_nudge_minutes)
 
     def _collect_settings(self) -> AppSettings:
         return replace(
@@ -242,11 +279,19 @@ class SettingsWindow(QDialog):
             focus_minutes=self._focus_min.value(),
             break_minutes=self._break_min.value(),
             focus_quiet_mode=self._focus_quiet.isChecked(),
+            water_enabled=self._water_enabled.isChecked(),
             water_interval_minutes=self._water_min.value(),
+            eye_break_enabled=self._eye_enabled.isChecked(),
+            eye_break_minutes=self._eye_min.value(),
+            posture_break_enabled=self._posture_enabled.isChecked(),
+            posture_break_minutes=self._posture_min.value(),
             battery_low_percent=self._bat_low.value(),
             battery_full_percent=self._bat_full.value(),
             app_comment_cooldown_minutes=self._app_cooldown.value(),
             app_comments_enabled=self._app_comments.isChecked(),
+            ignored_apps=self._ignored_apps.text().strip(),
+            todo_nudges_enabled=self._todo_nudges.isChecked(),
+            todo_nudge_minutes=self._todo_nudge_min.value(),
             start_with_windows=self._start_with_win.isChecked(),
         )
 
@@ -260,7 +305,12 @@ class SettingsWindow(QDialog):
     def _refresh_reminders(self) -> None:
         self._reminder_list.clear()
         for r in self._storage.list_reminders(include_completed=False):
-            tag = " [Daily]" if r.recurrence == "daily" else ""
+            if r.recurrence == "daily":
+                tag = " [Daily]"
+            elif r.recurrence == "weekly":
+                tag = f" [Weekly: {r.weekly_days}]" if r.weekly_days else " [Weekly]"
+            else:
+                tag = ""
             item = QListWidgetItem(f"[{r.due_at.replace('T', ' ')}]{tag} {r.text}")
             item.setData(1, r.id)
             self._reminder_list.addItem(item)
@@ -271,7 +321,12 @@ class SettingsWindow(QDialog):
             return
         due_py = self._reminder_due.dateTime().toPython()
         recurrence = str(self._reminder_recurrence.currentData())
-        self._storage.add_reminder(text, due_py, recurrence=recurrence)
+        weekly_days = ",".join(
+            name for name, cb in self._day_checks.items() if cb.isChecked()
+        )
+        if recurrence == "weekly" and not parse_weekly_days(weekly_days):
+            weekly_days = WEEKDAY_NAMES[due_py.weekday()]
+        self._storage.add_reminder(text, due_py, recurrence=recurrence, weekly_days=weekly_days)
         self._reminder_text.clear()
         self._refresh_reminders()
 
