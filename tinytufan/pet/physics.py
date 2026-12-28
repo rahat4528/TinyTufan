@@ -110,7 +110,7 @@ class PetPhysics:
     DIZZY_DURATION = 2.2
     RECOVER_DURATION = 0.55
     BOUNCE_PAUSE = 0.14
-    FOOT_PADDING = 28.0          # bottom transparent margin below paws in canvas
+    FOOT_PADDING = 14.0          # bottom transparent margin below paws in half-scale canvas
 
     def __init__(
         self,

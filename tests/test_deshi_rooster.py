@@ -133,7 +133,7 @@ def test_rooster_full_app_features_integration(qtbot, tmp_path) -> None:
         # Size slider (60..180%)
         win.set_scale_percent(140)
         assert win.scale_percent == 140
-        assert win.width() > 200
+        assert win.width() > 120
         win.set_scale_percent(100)
 
         # Reduced motion propagates to rooster animator too

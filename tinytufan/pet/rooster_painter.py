@@ -32,8 +32,8 @@ from tinytufan.pet.moods import Mood
 from tinytufan.pet.rooster_animation import RoosterFrame
 from tinytufan.storage.database import default_data_dir
 
-CANVAS_WIDTH = 186
-CANVAS_HEIGHT = 248
+CANVAS_WIDTH = 93
+CANVAS_HEIGHT = 124
 
 
 def resolve_real_rooster_photo() -> Path | None:
@@ -69,7 +69,8 @@ class RoosterPainter:
             painter.save()
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
             bob = frame.breath * 1.4 + frame.head_bob_y * 0.35
-            target = rect.adjusted(4.0, 4.0 + bob, -4.0, -24.0 + bob)
+            pad_bottom = rect.height() * (24.0 / 248.0)
+            target = rect.adjusted(4.0, 4.0 + bob, -4.0, -pad_bottom + bob)
             scaled = self._photo.scaled(
                 int(max(1, target.width())),
                 int(max(1, target.height())),
@@ -94,8 +95,9 @@ class RoosterPainter:
         sx = rect.width() / 172.0
         sy = rect.height() / 228.0
         scale = min(sx, sy) * 1.12
+        pad_bottom = rect.height() * (26.0 / 248.0)
         tx = rect.left() + (rect.width() - 180.0 * scale) * 0.5
-        ty = rect.top() + (rect.height() - 26.0) - 204.0 * scale
+        ty = rect.top() + (rect.height() - pad_bottom) - 204.0 * scale
         painter.translate(tx, ty)
         painter.scale(scale, scale)
 

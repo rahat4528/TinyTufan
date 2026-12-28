@@ -315,7 +315,7 @@ class PetWindow(QWidget):
             return
         avail = screen.availableGeometry()
         x = float(avail.left() + avail.width() - self.width() - 36)
-        y = float(avail.top() + avail.height() - self.height() + PetPhysics.FOOT_PADDING)
+        y = float(avail.top() + avail.height() - self.height() + self._physics.foot_padding)
         self._physics.x = x
         self._physics.y = y
         self._physics.ensure_on_screen()

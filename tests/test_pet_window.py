@@ -32,8 +32,8 @@ def test_pet_window_renders_non_empty_pixels(qtbot) -> None:
     assert not image.isNull()
 
     opaque_pixels = 0
-    for y in range(0, image.height(), 4):
-        for x in range(0, image.width(), 4):
+    for y in range(0, image.height(), 2):
+        for x in range(0, image.width(), 2):
             if image.pixelColor(x, y).alpha() > 20:
                 opaque_pixels += 1
     assert opaque_pixels > 200
@@ -51,7 +51,7 @@ def test_rooster_painter_renders_all_actions_without_error() -> None:
         p = QPainter(img)
         painter_obj.paint(p, img.rect().toRectF(), frame)
         p.end()
-        assert img.pixelColor(CANVAS_WIDTH // 2, 130).alpha() > 100
+        assert img.pixelColor(CANVAS_WIDTH // 2, int(CANVAS_HEIGHT * 0.52)).alpha() > 100
 
 
 def test_double_click_tumbles_and_menu_offers_say_sorry(qtbot) -> None:
