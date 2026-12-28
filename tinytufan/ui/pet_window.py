@@ -48,6 +48,7 @@ class PetWindow(QWidget):
     mute_toggled = Signal(bool)
     dnd_toggled = Signal(bool)
     deadlines_requested = Signal()
+    daily_summary_requested = Signal()
     click_through_toggled = Signal(bool)
     window_walking_toggled = Signal(bool)
     edge_climb_toggled = Signal(bool)
@@ -489,6 +490,10 @@ class PetWindow(QWidget):
         stats_action = QAction(_t("Focus Statistics", "ফোকাস পরিসংখ্যান"), prod_menu)
         stats_action.triggered.connect(self.stats_requested.emit)
         prod_menu.addAction(stats_action)
+
+        summary_action = QAction(_t("Daily Summary", "আজকের সারসংক্ষেপ"), prod_menu)
+        summary_action.triggered.connect(self.daily_summary_requested.emit)
+        prod_menu.addAction(summary_action)
 
         # --- Settings group ---
         settings_menu = menu.addMenu(_t("Settings", "সেটিংস"))

@@ -162,6 +162,15 @@ class SettingsWindow(QDialog):
         size_row.addWidget(self._size_label)
         form.addRow("Size:", size_row)
 
+        self._bubble_size_slider = QSlider(Qt.Orientation.Horizontal, tab)
+        self._bubble_size_slider.setRange(8, 18)
+        self._bubble_size_label = QLabel("10 pt", tab)
+        self._bubble_size_slider.valueChanged.connect(lambda v: self._bubble_size_label.setText(f"{v} pt"))
+        bs_row = QHBoxLayout()
+        bs_row.addWidget(self._bubble_size_slider)
+        bs_row.addWidget(self._bubble_size_label)
+        form.addRow("Bubble text size:", bs_row)
+
         self._skin = QComboBox(tab)
         for skin_id, skin in SKINS.items():
             self._skin.addItem(skin.name, skin_id)
@@ -273,6 +282,18 @@ class SettingsWindow(QDialog):
         dnd_row.addWidget(self._dnd_end)
         dnd_row.addStretch()
         form.addRow(self._dnd_sched, dnd_row)
+
+        self._summary_enabled = QCheckBox("Daily summary at (HH:MM):", tab)
+        self._summary_time = QLineEdit(tab)
+        self._summary_time.setMaximumWidth(64)
+        self._summary_time.setPlaceholderText("20:00")
+        form.addRow(self._summary_enabled, self._summary_time)
+
+        self._hotkey_enabled = QCheckBox("Global show/hide shortcut:", tab)
+        self._hotkey_combo = QLineEdit(tab)
+        self._hotkey_combo.setMaximumWidth(120)
+        self._hotkey_combo.setPlaceholderText("Ctrl+Alt+T")
+        form.addRow(self._hotkey_enabled, self._hotkey_combo)
         return tab
 
     def _build_reminders_tab(self) -> QWidget:
@@ -390,6 +411,7 @@ class SettingsWindow(QDialog):
         self._azure_key.setText(s.azure_speech_key)
         self._azure_region.setText(s.azure_speech_region)
         self._size_slider.setValue(max(60, min(180, s.pet_scale)))
+        self._bubble_size_slider.setValue(max(8, min(18, s.bubble_font_size)))
         skin_idx = self._skin.findData(s.skin)
         self._skin.setCurrentIndex(max(0, skin_idx))
         outfit_idx = self._outfit.findData(s.outfit)
@@ -430,6 +452,10 @@ class SettingsWindow(QDialog):
         self._dnd_sched.setChecked(s.dnd_schedule_enabled)
         self._dnd_start.setText(s.dnd_start_hhmm)
         self._dnd_end.setText(s.dnd_end_hhmm)
+        self._summary_enabled.setChecked(s.daily_summary_enabled)
+        self._summary_time.setText(s.daily_summary_time)
+        self._hotkey_enabled.setChecked(s.hotkey_enabled)
+        self._hotkey_combo.setText(s.hotkey_combo)
 
     def _collect_settings(self) -> AppSettings:
         return replace(
@@ -445,6 +471,7 @@ class SettingsWindow(QDialog):
             azure_speech_key=self._azure_key.text().strip(),
             azure_speech_region=self._azure_region.text().strip().lower(),
             pet_scale=self._size_slider.value(),
+            bubble_font_size=self._bubble_size_slider.value(),
             skin=str(self._skin.currentData()),
             outfit=str(self._outfit.currentData()),
             festivals_enabled=self._festivals.isChecked(),
@@ -480,6 +507,10 @@ class SettingsWindow(QDialog):
             dnd_schedule_enabled=self._dnd_sched.isChecked(),
             dnd_start_hhmm=self._dnd_start.text().strip() or "22:00",
             dnd_end_hhmm=self._dnd_end.text().strip() or "07:00",
+            daily_summary_enabled=self._summary_enabled.isChecked(),
+            daily_summary_time=self._summary_time.text().strip() or "20:00",
+            hotkey_enabled=self._hotkey_enabled.isChecked(),
+            hotkey_combo=self._hotkey_combo.text().strip() or "Ctrl+Alt+T",
             start_with_windows=self._start_with_win.isChecked(),
         )
 

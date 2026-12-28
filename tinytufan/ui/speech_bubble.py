@@ -23,7 +23,7 @@ def choose_bilingual_font(point_size: int = 10) -> QFont:
 class SpeechBubble(QWidget):
     """Floating rounded bubble anchored near Tufan that never clips off screen."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, font_size: int = 10) -> None:
         super().__init__(parent)
         self.setWindowTitle("TinyTufan Speech")
         self.setWindowFlags(
@@ -34,9 +34,10 @@ class SpeechBubble(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
 
+        self._font_size = max(8, min(18, int(font_size)))
         self._label = QLabel(self)
         self._label.setWordWrap(True)
-        self._label.setFont(choose_bilingual_font(10))
+        self._label.setFont(choose_bilingual_font(self._font_size))
         self._label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self._label.setMaximumWidth(250)
         self._label.setStyleSheet("color: #3B2416; background: transparent; padding: 2px;")
@@ -52,6 +53,15 @@ class SpeechBubble(QWidget):
     @property
     def text(self) -> str:
         return self._label.text()
+
+    @property
+    def font_size(self) -> int:
+        return self._font_size
+
+    def set_font_size(self, point_size: int) -> None:
+        self._font_size = max(8, min(18, int(point_size)))
+        self._label.setFont(choose_bilingual_font(self._font_size))
+        self.adjustSize()
 
     def show_message(
         self,
@@ -74,9 +84,9 @@ class SpeechBubble(QWidget):
         else:
             avail = QRect(0, 0, 1920, 1040)
 
-        max_w = max(160, min(280, avail.width() - 48))
+        max_w = max(180, min(320, avail.width() - 48))
         self._label.setMaximumWidth(max_w)
-        self._label.setMaximumHeight(max(80, avail.height() - 64))
+        self._label.setMaximumHeight(max(100, avail.height() - 64))
         self.adjustSize()
 
         # Prefer above Tufan; flip below if near the top edge.

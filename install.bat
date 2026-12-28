@@ -77,7 +77,8 @@ echo.
 echo [TinyTufan] Installation complete!
 echo   App folder : %INSTALL_DIR%
 echo   Executable : %INSTALL_DIR%\TinyTufan.exe
-echo   Uninstall  : %INSTALL_DIR%\uninstall.bat
+echo   Uninstall  : %INSTALL_DIR%\uninstall.bat (keeps your saved data unless you choose to delete it)
+echo   Note       : Unsigned app - Windows SmartScreen may ask you to click "More info -> Run anyway".
 echo.
 
 if "%AUTO_YES%"=="1" exit /b 0

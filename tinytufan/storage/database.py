@@ -102,6 +102,12 @@ class AppSettings:
     dnd_schedule_enabled: bool = False # Scheduled quiet hours
     dnd_start_hhmm: str = "22:00"
     dnd_end_hhmm: str = "07:00"
+    daily_summary_enabled: bool = True
+    daily_summary_time: str = "20:00"
+    last_summary_date: str = ""
+    hotkey_enabled: bool = True
+    hotkey_combo: str = "Ctrl+Alt+T"
+    bubble_font_size: int = 10         # 8..18 pt
     start_with_windows: bool = False
     is_upset: bool = False
 
@@ -169,6 +175,8 @@ _BOOL_FIELDS = {
     "ai_chat_enabled",
     "dnd_enabled",
     "dnd_schedule_enabled",
+    "daily_summary_enabled",
+    "hotkey_enabled",
     "dark_mode",
     "first_run_done",
     "start_with_windows",
@@ -188,6 +196,7 @@ _INT_FIELDS = {
     "app_comment_cooldown_minutes",
     "todo_nudge_minutes",
     "pet_scale",
+    "bubble_font_size",
     "last_x",
     "last_y",
 }
@@ -274,10 +283,19 @@ class Storage:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     text TEXT NOT NULL,
                     completed INTEGER NOT NULL DEFAULT 0,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    completed_at TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
+            todo_cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(todos)").fetchall()
+            }
+            if "completed_at" not in todo_cols:
+                conn.execute(
+                    "ALTER TABLE todos ADD COLUMN completed_at TEXT NOT NULL DEFAULT ''"
+                )
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS focus_sessions (
@@ -507,12 +525,20 @@ class Storage:
             for r in rows
         ]
 
-    def set_todo_completed(self, todo_id: int, completed: bool) -> None:
+    def set_todo_completed(self, todo_id: int, completed: bool, when: datetime | None = None) -> None:
+        ts = (when or datetime.now()).isoformat(timespec="seconds") if completed else ""
         with self._conn:
             self._conn.execute(
-                "UPDATE todos SET completed = ? WHERE id = ?",
-                (1 if completed else 0, todo_id),
+                "UPDATE todos SET completed = ?, completed_at = ? WHERE id = ?",
+                (1 if completed else 0, ts, todo_id),
             )
+
+    def count_todos_completed_on(self, day_iso: str) -> int:
+        row = self._conn.execute(
+            "SELECT COUNT(*) AS cnt FROM todos WHERE completed = 1 AND completed_at LIKE ?",
+            (f"{day_iso[:10]}%",),
+        ).fetchone()
+        return int(row["cnt"]) if row is not None else 0
 
     def delete_todo(self, todo_id: int) -> None:
         with self._conn:

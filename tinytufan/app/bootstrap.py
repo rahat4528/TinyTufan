@@ -13,9 +13,11 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from tinytufan import __app_name__, __version__
 from tinytufan.app.autostart import set_start_with_windows
+from tinytufan.app.hotkey import GlobalHotkeyManager
 from tinytufan.app.logging_setup import install_crash_hooks
 from tinytufan.app.single_instance import SingleInstanceGuard
 from tinytufan.app.updater import UpdateCheckError, UpdateInfo, check_for_update
+from tinytufan.features.daily_summary import build_daily_summary, is_summary_due
 from tinytufan.features.deadlines import check_deadline_nudges
 from tinytufan.features.dnd import is_dnd_active
 from tinytufan.features.scheduler import FeatureScheduler
@@ -137,9 +139,22 @@ def main(argv: list[str] | None = None) -> int:
         window.physics.y = float(settings.last_y)
         window.physics.ensure_on_screen()
         window.move(int(round(window.physics.x)), int(round(window.physics.y)))
-    bubble = SpeechBubble()
+    bubble = SpeechBubble(font_size=settings.bubble_font_size)
     tray = TrayController(parent=app)
     tray.set_dnd(settings.dnd_enabled)
+
+    def toggle_visibility() -> None:
+        if window.isVisible():
+            stop_catch()
+            bubble.hide()
+            window.hide()
+        else:
+            window.bring_to_front()
+
+    hotkey_mgr = GlobalHotkeyManager(on_triggered=toggle_visibility, parent=app)
+    app.installNativeEventFilter(hotkey_mgr)
+    if settings.hotkey_enabled and settings.hotkey_combo.strip():
+        hotkey_mgr.register(settings.hotkey_combo)
     if scheduler.restore_focus_state(settings.focus_phase_saved, settings.focus_end_iso):
         window.set_focus_active(scheduler.focus_phase == "focus")
         tray.set_focus_active(True)
@@ -431,6 +446,13 @@ def main(argv: list[str] | None = None) -> int:
         open_dialogs["stats"] = dlg
         bring_dialog_to_front(dlg)
 
+    def show_daily_summary(manual: bool = False) -> None:
+        line = build_daily_summary(storage)
+        if manual:
+            bubble.show_message(select_display_text(line, settings.language), window.frameGeometry(), 8500)
+        else:
+            say(line, duration_ms=8500)
+
     def open_deadlines() -> None:
         if _raise_if_open("deadlines"):
             dlg = open_dialogs["deadlines"]
@@ -636,6 +658,13 @@ def main(argv: list[str] | None = None) -> int:
             window.set_dnd(updated.dnd_enabled)
             tray.set_dnd(updated.dnd_enabled)
             window.set_scale_percent(updated.pet_scale)
+            bubble.set_font_size(updated.bubble_font_size)
+            if updated.hotkey_enabled and updated.hotkey_combo.strip():
+                ok, msg = hotkey_mgr.register(updated.hotkey_combo)
+                if not ok:
+                    QMessageBox.information(window, "Shortcut Notice", msg)
+            else:
+                hotkey_mgr.unregister()
             window.set_skin(updated.skin)
             friend.set_primary_skin(updated.skin)
             friend.set_primary_scale(updated.pet_scale)
@@ -747,6 +776,12 @@ def main(argv: list[str] | None = None) -> int:
             open_todo_count=open_todos,
         )
         if not cur_dnd:
+            if is_summary_due(settings):
+                from datetime import date as _date
+
+                settings.last_summary_date = _date.today().isoformat()
+                storage.save_settings(settings)
+                show_daily_summary(manual=False)
             for dl, days_left in check_deadline_nudges(storage.list_deadlines(include_completed=False)):
                 storage.mark_deadline_nudged(dl.id, days_left)
                 if days_left == 0:
@@ -855,6 +890,7 @@ def main(argv: list[str] | None = None) -> int:
     window.todo_requested.connect(open_todo)
     window.stats_requested.connect(open_stats)
     window.deadlines_requested.connect(open_deadlines)
+    window.daily_summary_requested.connect(lambda: show_daily_summary(manual=True))
     window.settings_requested.connect(lambda: open_settings(reminders_tab=False))
     window.focus_toggle_requested.connect(toggle_focus)
     window.language_selected.connect(set_language)
@@ -882,6 +918,8 @@ def main(argv: list[str] | None = None) -> int:
         monitor_timer.stop()
         catch_timer.stop()
         walk_timer.stop()
+        hotkey_mgr.unregister()
+        app.removeNativeEventFilter(hotkey_mgr)
         settings.last_x = int(round(window.physics.x))
         settings.last_y = int(round(window.physics.y))
         persist_focus_state()
