@@ -46,6 +46,8 @@ class PetWindow(QWidget):
     focus_toggle_requested = Signal()
     language_selected = Signal(str)
     mute_toggled = Signal(bool)
+    dnd_toggled = Signal(bool)
+    deadlines_requested = Signal()
     click_through_toggled = Signal(bool)
     window_walking_toggled = Signal(bool)
     edge_climb_toggled = Signal(bool)
@@ -107,6 +109,7 @@ class PetWindow(QWidget):
         self._focus_active = False
         self._language = "both"
         self._muted = False
+        self._dnd = False
         self._scale_percent = 100
         self._click_through = False
         self._window_walking = False
@@ -205,6 +208,9 @@ class PetWindow(QWidget):
 
     def set_muted(self, muted: bool) -> None:
         self._muted = bool(muted)
+
+    def set_dnd(self, enabled: bool) -> None:
+        self._dnd = bool(enabled)
 
     def _connect_screen_signals(self) -> None:
         app = QGuiApplication.instance()
@@ -460,6 +466,10 @@ class PetWindow(QWidget):
         stats_action.triggered.connect(self.stats_requested.emit)
         menu.addAction(stats_action)
 
+        deadlines_action = QAction(_t("Exams & Deadlines", "পরীক্ষা ও ডেডলাইন"), menu)
+        deadlines_action.triggered.connect(self.deadlines_requested.emit)
+        menu.addAction(deadlines_action)
+
         focus_label = (
             _t("Stop Focus Timer", "ফোকাস টাইমার বন্ধ")
             if self._focus_active
@@ -490,6 +500,12 @@ class PetWindow(QWidget):
         mute_action.setChecked(self._muted)
         mute_action.toggled.connect(self.mute_toggled.emit)
         menu.addAction(mute_action)
+
+        dnd_action = QAction(_t("Do Not Disturb", "বিরক্ত করো না"), menu)
+        dnd_action.setCheckable(True)
+        dnd_action.setChecked(self._dnd)
+        dnd_action.toggled.connect(self.dnd_toggled.emit)
+        menu.addAction(dnd_action)
 
         ct_action = QAction(_t("Click-through mode", "ক্লিক-থ্রু মোড"), menu)
         ct_action.setCheckable(True)

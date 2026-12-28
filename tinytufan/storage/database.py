@@ -98,6 +98,10 @@ class AppSettings:
     ai_chat_enabled: bool = False      # Opt-in only (off by default)
     gemini_api_key: str = ""           # Encrypted via DPAPI at rest; never bundled
     gemini_model: str = "gemini-helium"
+    dnd_enabled: bool = False          # Manual Do Not Disturb switch
+    dnd_schedule_enabled: bool = False # Scheduled quiet hours
+    dnd_start_hhmm: str = "22:00"
+    dnd_end_hhmm: str = "07:00"
     start_with_windows: bool = False
     is_upset: bool = False
 
@@ -134,6 +138,17 @@ class FocusSession:
     minutes: int
 
 
+@dataclass(frozen=True)
+class Deadline:
+    """An exam or project deadline with milestone countdown nudges (7, 3, 1, 0 days)."""
+
+    id: int
+    title: str
+    due_date: str            # ISO-8601 date YYYY-MM-DD
+    nudged_days: str = ""    # Comma-separated already-nudged milestones
+    completed: bool = False
+
+
 _BOOL_FIELDS = {
     "voice_enabled",
     "voice_muted",
@@ -152,6 +167,8 @@ _BOOL_FIELDS = {
     "second_pet_enabled",
     "update_check_enabled",
     "ai_chat_enabled",
+    "dnd_enabled",
+    "dnd_schedule_enabled",
     "dark_mode",
     "first_run_done",
     "start_with_windows",
@@ -268,6 +285,17 @@ class Storage:
                     started_at TEXT NOT NULL,
                     ended_at TEXT NOT NULL,
                     minutes INTEGER NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS deadlines (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    title TEXT NOT NULL,
+                    due_date TEXT NOT NULL,
+                    nudged_days TEXT NOT NULL DEFAULT '',
+                    completed INTEGER NOT NULL DEFAULT 0
                 )
                 """
             )
@@ -534,3 +562,120 @@ class Storage:
             if day_key in totals:
                 totals[day_key] += session.minutes
         return list(totals.items())
+
+    # --- Deadlines / Exam Countdown ---
+
+    def add_deadline(self, title: str, due_date: str) -> Deadline:
+        clean_title = title.strip()
+        if not clean_title:
+            raise ValueError("Deadline title cannot be empty.")
+        clean_date = due_date.strip()[:10]
+        with self._conn:
+            cur = self._conn.execute(
+                "INSERT INTO deadlines (title, due_date, nudged_days, completed) VALUES (?, ?, '', 0)",
+                (clean_title, clean_date),
+            )
+            did = int(cur.lastrowid)
+        return Deadline(id=did, title=clean_title, due_date=clean_date, nudged_days="", completed=False)
+
+    def list_deadlines(self, include_completed: bool = True) -> list[Deadline]:
+        if include_completed:
+            rows = self._conn.execute(
+                "SELECT id, title, due_date, nudged_days, completed FROM deadlines ORDER BY completed ASC, due_date ASC, id ASC"
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT id, title, due_date, nudged_days, completed FROM deadlines WHERE completed = 0 ORDER BY due_date ASC, id ASC"
+            ).fetchall()
+        return [
+            Deadline(
+                id=int(r["id"]),
+                title=str(r["title"]),
+                due_date=str(r["due_date"]),
+                nudged_days=str(r["nudged_days"]),
+                completed=bool(r["completed"]),
+            )
+            for r in rows
+        ]
+
+    def set_deadline_completed(self, deadline_id: int, completed: bool) -> None:
+        with self._conn:
+            self._conn.execute(
+                "UPDATE deadlines SET completed = ? WHERE id = ?",
+                (1 if completed else 0, deadline_id),
+            )
+
+    def mark_deadline_nudged(self, deadline_id: int, milestone_days: int) -> None:
+        row = self._conn.execute(
+            "SELECT nudged_days FROM deadlines WHERE id = ?", (deadline_id,)
+        ).fetchone()
+        if row is None:
+            return
+        existing = {p.strip() for p in str(row["nudged_days"]).split(",") if p.strip()}
+        existing.add(str(int(milestone_days)))
+        updated = ",".join(sorted(existing, key=lambda s: int(s) if s.isdigit() else 999))
+        with self._conn:
+            self._conn.execute(
+                "UPDATE deadlines SET nudged_days = ? WHERE id = ?",
+                (updated, deadline_id),
+            )
+
+    def delete_deadline(self, deadline_id: int) -> None:
+        with self._conn:
+            self._conn.execute("DELETE FROM deadlines WHERE id = ?", (deadline_id,))
+
+    def replace_all_data(
+        self,
+        reminders: list[dict[str, Any]],
+        todos: list[dict[str, Any]],
+        deadlines: list[dict[str, Any]],
+        focus_sessions: list[dict[str, Any]],
+    ) -> None:
+        """Atomically replace reminders, tasks, deadlines, and focus sessions (used by restore)."""
+        with self._conn:
+            self._conn.execute("DELETE FROM reminders")
+            self._conn.execute("DELETE FROM todos")
+            self._conn.execute("DELETE FROM deadlines")
+            self._conn.execute("DELETE FROM focus_sessions")
+            for r in reminders:
+                rec = str(r.get("recurrence", "once")).strip().lower()
+                if rec not in ("once", "daily", "weekly"):
+                    rec = "once"
+                self._conn.execute(
+                    "INSERT INTO reminders (text, due_at, completed, recurrence, weekly_days) VALUES (?, ?, ?, ?, ?)",
+                    (
+                        str(r["text"]).strip(),
+                        str(r["due_at"]).strip(),
+                        1 if r.get("completed") else 0,
+                        rec,
+                        str(r.get("weekly_days", "")),
+                    ),
+                )
+            for t in todos:
+                self._conn.execute(
+                    "INSERT INTO todos (text, completed, created_at) VALUES (?, ?, ?)",
+                    (
+                        str(t["text"]).strip(),
+                        1 if t.get("completed") else 0,
+                        str(t.get("created_at", "")),
+                    ),
+                )
+            for d in deadlines:
+                self._conn.execute(
+                    "INSERT INTO deadlines (title, due_date, nudged_days, completed) VALUES (?, ?, ?, ?)",
+                    (
+                        str(d["title"]).strip(),
+                        str(d["due_date"]).strip()[:10],
+                        str(d.get("nudged_days", "")),
+                        1 if d.get("completed") else 0,
+                    ),
+                )
+            for f in focus_sessions:
+                self._conn.execute(
+                    "INSERT INTO focus_sessions (started_at, ended_at, minutes) VALUES (?, ?, ?)",
+                    (
+                        str(f.get("started_at", "")),
+                        str(f.get("ended_at", "")),
+                        max(1, int(f.get("minutes", 1))),
+                    ),
+                )

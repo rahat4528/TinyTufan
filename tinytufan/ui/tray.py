@@ -30,6 +30,7 @@ class TrayController(QObject):
 
     show_requested = Signal()
     click_through_toggled = Signal(bool)
+    dnd_toggled = Signal(bool)
     settings_requested = Signal()
     todo_requested = Signal()
     stats_requested = Signal()
@@ -61,6 +62,11 @@ class TrayController(QObject):
         self._click_through_action.setCheckable(True)
         self._click_through_action.toggled.connect(self.click_through_toggled.emit)
         self._menu.addAction(self._click_through_action)
+
+        self._dnd_action = QAction("Do Not Disturb", self._menu)
+        self._dnd_action.setCheckable(True)
+        self._dnd_action.toggled.connect(self.dnd_toggled.emit)
+        self._menu.addAction(self._dnd_action)
 
         self._focus_action = QAction("Start Focus Timer", self._menu)
         self._focus_action.triggered.connect(self.focus_toggle_requested.emit)
@@ -102,6 +108,11 @@ class TrayController(QObject):
         self._click_through_action.blockSignals(True)
         self._click_through_action.setChecked(bool(enabled))
         self._click_through_action.blockSignals(False)
+
+    def set_dnd(self, enabled: bool) -> None:
+        self._dnd_action.blockSignals(True)
+        self._dnd_action.setChecked(bool(enabled))
+        self._dnd_action.blockSignals(False)
 
     def show(self) -> None:
         if QSystemTrayIcon.isSystemTrayAvailable():

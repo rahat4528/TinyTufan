@@ -16,6 +16,8 @@ from tinytufan.app.autostart import set_start_with_windows
 from tinytufan.app.logging_setup import install_crash_hooks
 from tinytufan.app.single_instance import SingleInstanceGuard
 from tinytufan.app.updater import UpdateCheckError, UpdateInfo, check_for_update
+from tinytufan.features.deadlines import check_deadline_nudges
+from tinytufan.features.dnd import is_dnd_active
 from tinytufan.features.scheduler import FeatureScheduler
 from tinytufan.games.logic import CatchMeGame, dodge_position
 from tinytufan.monitors.system import read_active_process_name, read_battery_status
@@ -48,6 +50,7 @@ from tinytufan.pet.states import PetState
 from tinytufan.storage.database import AppSettings, Reminder, Storage
 from tinytufan.ui.ai_chat_dialog import AiChatDialog
 from tinytufan.ui.apology_dialog import ApologyDialog
+from tinytufan.ui.deadlines_dialog import DeadlinesDialog
 from tinytufan.ui.friend_pet import FriendPetWindow
 from tinytufan.ui.game_panels import CatchMeDialog, GuessNumberDialog, RpsDialog
 from tinytufan.ui.pet_window import PetWindow, collect_screen_rects
@@ -120,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     window = PetWindow(mood_engine=mood_engine)
     window.set_language(settings.language)
     window.set_muted(settings.voice_muted)
+    window.set_dnd(settings.dnd_enabled)
     window.set_scale_percent(settings.pet_scale)
     window.set_skin(settings.skin)
     window.set_outfit(settings.outfit)
@@ -135,6 +139,7 @@ def main(argv: list[str] | None = None) -> int:
         window.move(int(round(window.physics.x)), int(round(window.physics.y)))
     bubble = SpeechBubble()
     tray = TrayController(parent=app)
+    tray.set_dnd(settings.dnd_enabled)
     if scheduler.restore_focus_state(settings.focus_phase_saved, settings.focus_end_iso):
         window.set_focus_active(scheduler.focus_phase == "focus")
         tray.set_focus_active(True)
@@ -153,7 +158,15 @@ def main(argv: list[str] | None = None) -> int:
         settings.is_upset = is_upset
         storage.save_settings(settings)
 
+    held_reminders: list[Reminder] = []
+    dnd_state: dict[str, bool] = {"active": is_dnd_active(settings)}
+
+    def dnd_now() -> bool:
+        return is_dnd_active(settings)
+
     def say(line: BilingualLine, blocked_terms: tuple[str, ...] = (), duration_ms: int = 5500) -> None:
+        if dnd_now():
+            return
         bubble.show_message(select_display_text(line, settings.language), window.frameGeometry(), duration_ms)
         if settings.language in ("en", "both"):
             voice.speak(line.en, "en")
@@ -262,8 +275,22 @@ def main(argv: list[str] | None = None) -> int:
         dlg.finished.connect(on_finished)
         dlg.show_on_top()
 
+    def flush_held_reminders() -> None:
+        if dnd_now() or not held_reminders:
+            return
+        pending = list(held_reminders)
+        held_reminders.clear()
+        for r in pending:
+            if r.id not in {q.id for q in reminder_queue}:
+                reminder_queue.append(r)
+        show_next_reminder()
+
     def prompt_reminder(reminder: Reminder) -> None:
         if reminder.id in {r.id for r in reminder_queue}:
+            return
+        if dnd_now():
+            if reminder.id not in {r.id for r in held_reminders}:
+                held_reminders.append(reminder)
             return
         # Temporarily hold off duplicate polling while dialog is open.
         storage.snooze_reminder(reminder.id, 10)
@@ -395,6 +422,16 @@ def main(argv: list[str] | None = None) -> int:
             return
         dlg = StatsDialog(storage, window, dark_mode=settings.dark_mode)
         open_dialogs["stats"] = dlg
+        bring_dialog_to_front(dlg)
+
+    def open_deadlines() -> None:
+        if _raise_if_open("deadlines"):
+            dlg = open_dialogs["deadlines"]
+            if isinstance(dlg, DeadlinesDialog):
+                dlg.refresh()
+            return
+        dlg = DeadlinesDialog(storage, window, dark_mode=settings.dark_mode)
+        open_dialogs["deadlines"] = dlg
         bring_dialog_to_front(dlg)
 
     def on_feed() -> None:
@@ -587,6 +624,8 @@ def main(argv: list[str] | None = None) -> int:
             storage.save_settings(settings)
             window.set_language(updated.language)
             window.set_muted(updated.voice_muted)
+            window.set_dnd(updated.dnd_enabled)
+            tray.set_dnd(updated.dnd_enabled)
             window.set_scale_percent(updated.pet_scale)
             window.set_skin(updated.skin)
             friend.set_primary_skin(updated.skin)
@@ -623,7 +662,21 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 voice.speak("হ্যালো! আমি তুফান, বাংলায় কথা বলছি।", "bn")
 
+        def on_restored() -> None:
+            nonlocal settings
+            settings = storage.load_settings()
+            scheduler.update_settings(settings)
+            window.set_dnd(settings.dnd_enabled)
+            tray.set_dnd(settings.dnd_enabled)
+            stats_dlg = open_dialogs.get("stats")
+            if isinstance(stats_dlg, StatsDialog) and stats_dlg.isVisible():
+                stats_dlg.refresh()
+            dl_dlg = open_dialogs.get("deadlines")
+            if isinstance(dl_dlg, DeadlinesDialog) and dl_dlg.isVisible():
+                dl_dlg.refresh()
+
         dlg.settings_saved.connect(on_saved)
+        dlg.backup_restored.connect(on_restored)
         dlg.test_voice_requested.connect(on_test_voice)
         dlg.check_updates_requested.connect(lambda preview_cfg: run_update_check(preview_cfg, manual=True))
         open_dialogs["settings"] = dlg
@@ -633,6 +686,19 @@ def main(argv: list[str] | None = None) -> int:
         settings.language = lang
         storage.save_settings(settings)
         window.set_language(lang)
+
+    def set_dnd(enabled: bool) -> None:
+        settings.dnd_enabled = bool(enabled)
+        storage.save_settings(settings)
+        window.set_dnd(settings.dnd_enabled)
+        tray.set_dnd(settings.dnd_enabled)
+        now_active = dnd_now()
+        if now_active:
+            bubble.hide()
+            voice.update_settings(_to_voice_settings(settings))
+        elif dnd_state["active"]:
+            QTimer.singleShot(250, flush_held_reminders)
+        dnd_state["active"] = now_active
 
     def set_muted(muted: bool) -> None:
         settings.voice_muted = bool(muted)
@@ -652,6 +718,14 @@ def main(argv: list[str] | None = None) -> int:
     monitor_timer.setInterval(5000)
 
     def poll_monitors() -> None:
+        # Check DND transition (e.g. scheduled quiet hours ended) and flush held reminders.
+        cur_dnd = dnd_now()
+        if dnd_state["active"] and not cur_dnd:
+            dnd_state["active"] = False
+            flush_held_reminders()
+        else:
+            dnd_state["active"] = cur_dnd
+
         battery = read_battery_status()
         proc = read_active_process_name()
         reminders = storage.list_reminders(include_completed=False)
@@ -662,6 +736,19 @@ def main(argv: list[str] | None = None) -> int:
             reminders=reminders,
             open_todo_count=open_todos,
         )
+        if not cur_dnd:
+            for dl, days_left in check_deadline_nudges(storage.list_deadlines(include_completed=False)):
+                storage.mark_deadline_nudged(dl.id, days_left)
+                if days_left == 0:
+                    say(BilingualLine(f"Deadline TODAY: {dl.title}!", f"আজকে ডেডলাইন: {dl.title}!"), duration_ms=7500)
+                else:
+                    say(
+                        BilingualLine(
+                            f"Countdown: {dl.title} is in {days_left} day(s).",
+                            f"কাউন্টডাউন: {dl.title} আর {days_left} দিন বাকি!",
+                        ),
+                        duration_ms=7000,
+                    )
         for ev in events:
             if ev.kind == "wake":
                 window.physics.set_screens(collect_screen_rects())
@@ -742,11 +829,12 @@ def main(argv: list[str] | None = None) -> int:
 
     notice_bridge.update_result.connect(on_update_result)
     notice_bridge.voice_notice.connect(
-        lambda _code, msg: bubble.show_message(msg, window.frameGeometry(), 7000)
+        lambda _code, msg: None if dnd_now() else bubble.show_message(msg, window.frameGeometry(), 7000)
     )
     guard.activation_requested.connect(window.bring_to_front)
     tray.show_requested.connect(window.bring_to_front)
     tray.click_through_toggled.connect(set_click_through)
+    tray.dnd_toggled.connect(set_dnd)
     tray.todo_requested.connect(open_todo)
     tray.stats_requested.connect(open_stats)
     tray.settings_requested.connect(open_settings)
@@ -756,10 +844,12 @@ def main(argv: list[str] | None = None) -> int:
     window.reminders_requested.connect(lambda: open_settings(reminders_tab=True))
     window.todo_requested.connect(open_todo)
     window.stats_requested.connect(open_stats)
+    window.deadlines_requested.connect(open_deadlines)
     window.settings_requested.connect(lambda: open_settings(reminders_tab=False))
     window.focus_toggle_requested.connect(toggle_focus)
     window.language_selected.connect(set_language)
     window.mute_toggled.connect(set_muted)
+    window.dnd_toggled.connect(set_dnd)
     window.click_through_toggled.connect(set_click_through)
     window.window_walking_toggled.connect(set_window_walking)
     window.edge_climb_toggled.connect(set_edge_climb)

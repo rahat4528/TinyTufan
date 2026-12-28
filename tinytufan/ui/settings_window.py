@@ -11,12 +11,14 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDateTimeEdit,
     QDialog,
+    QFileDialog,
     QFormLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPushButton,
     QSlider,
     QSpinBox,
@@ -28,6 +30,7 @@ from PySide6.QtWidgets import (
 from tinytufan.features.ai_chat import SUPPORTED_MODELS
 from tinytufan.pet.outfits import OUTFITS
 from tinytufan.pet.skins import SKINS
+from tinytufan.storage.backup import BackupError, export_backup, restore_backup
 from tinytufan.storage.database import WEEKDAY_NAMES, AppSettings, Storage, parse_weekly_days
 from tinytufan.ui.speech_bubble import choose_bilingual_font
 from tinytufan.ui.theme import danger_button_style, dialog_stylesheet, secondary_button_style
@@ -39,6 +42,7 @@ class SettingsWindow(QDialog):
     settings_saved = Signal(AppSettings)
     test_voice_requested = Signal(str, AppSettings)  # "en" or "bn"
     check_updates_requested = Signal(AppSettings)
+    backup_restored = Signal()
 
     def __init__(
         self,
@@ -252,6 +256,23 @@ class SettingsWindow(QDialog):
         self._todo_nudge_min = QSpinBox(tab)
         self._todo_nudge_min.setRange(5, 240)
         form.addRow(self._todo_nudges, self._todo_nudge_min)
+
+        self._dnd_enabled = QCheckBox("Do Not Disturb (no speech or popups; holds reminders)", tab)
+        form.addRow(self._dnd_enabled)
+
+        self._dnd_sched = QCheckBox("Scheduled quiet hours (HH:MM):", tab)
+        self._dnd_start = QLineEdit(tab)
+        self._dnd_start.setMaximumWidth(64)
+        self._dnd_start.setPlaceholderText("22:00")
+        self._dnd_end = QLineEdit(tab)
+        self._dnd_end.setMaximumWidth(64)
+        self._dnd_end.setPlaceholderText("07:00")
+        dnd_row = QHBoxLayout()
+        dnd_row.addWidget(self._dnd_start)
+        dnd_row.addWidget(QLabel("to", tab))
+        dnd_row.addWidget(self._dnd_end)
+        dnd_row.addStretch()
+        form.addRow(self._dnd_sched, dnd_row)
         return tab
 
     def _build_reminders_tab(self) -> QWidget:
@@ -321,6 +342,17 @@ class SettingsWindow(QDialog):
         check_btn = QPushButton("Check for Updates Now", tab)
         check_btn.clicked.connect(lambda: self.check_updates_requested.emit(self._collect_settings()))
         form.addRow(check_btn)
+
+        backup_btn = QPushButton("Export Backup...", tab)
+        backup_btn.setStyleSheet(secondary_button_style(self._settings.dark_mode))
+        backup_btn.clicked.connect(self._on_export_backup)
+        restore_btn = QPushButton("Restore Backup...", tab)
+        restore_btn.setStyleSheet(secondary_button_style(self._settings.dark_mode))
+        restore_btn.clicked.connect(self._on_restore_backup)
+        br_row = QHBoxLayout()
+        br_row.addWidget(backup_btn)
+        br_row.addWidget(restore_btn)
+        form.addRow("Backup (no API keys):", br_row)
 
         self._ai_enabled = QCheckBox("Enable AI Chat && Push-to-Talk (Gemini API, off by default)", tab)
         form.addRow(self._ai_enabled)
@@ -394,6 +426,10 @@ class SettingsWindow(QDialog):
         self._ignored_apps.setText(s.ignored_apps)
         self._todo_nudges.setChecked(s.todo_nudges_enabled)
         self._todo_nudge_min.setValue(s.todo_nudge_minutes)
+        self._dnd_enabled.setChecked(s.dnd_enabled)
+        self._dnd_sched.setChecked(s.dnd_schedule_enabled)
+        self._dnd_start.setText(s.dnd_start_hhmm)
+        self._dnd_end.setText(s.dnd_end_hhmm)
 
     def _collect_settings(self) -> AppSettings:
         return replace(
@@ -440,6 +476,10 @@ class SettingsWindow(QDialog):
             ignored_apps=self._ignored_apps.text().strip(),
             todo_nudges_enabled=self._todo_nudges.isChecked(),
             todo_nudge_minutes=self._todo_nudge_min.value(),
+            dnd_enabled=self._dnd_enabled.isChecked(),
+            dnd_schedule_enabled=self._dnd_sched.isChecked(),
+            dnd_start_hhmm=self._dnd_start.text().strip() or "22:00",
+            dnd_end_hhmm=self._dnd_end.text().strip() or "07:00",
             start_with_windows=self._start_with_win.isChecked(),
         )
 
@@ -486,3 +526,39 @@ class SettingsWindow(QDialog):
         if isinstance(rid, int):
             self._storage.delete_reminder(rid)
             self._refresh_reminders()
+
+    def _on_export_backup(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export TinyTufan Backup", "tinytufan_backup.json", "JSON Files (*.json)"
+        )
+        if not path:
+            return
+        try:
+            export_backup(self._storage, path)
+            QMessageBox.information(
+                self, "Backup Saved", f"Backup saved (API keys excluded):\n{path}"
+            )
+        except Exception as exc:
+            QMessageBox.warning(self, "Backup Failed", str(exc))
+
+    def _on_restore_backup(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Restore TinyTufan Backup", "", "JSON Files (*.json)"
+        )
+        if not path:
+            return
+        try:
+            safety = restore_backup(self._storage, path)
+        except BackupError as exc:
+            QMessageBox.warning(self, "Restore Failed", str(exc))
+            return
+        refreshed = self._storage.load_settings()
+        self._settings = refreshed
+        self._load_values(refreshed)
+        self._refresh_reminders()
+        self.backup_restored.emit()
+        QMessageBox.information(
+            self,
+            "Restore Complete",
+            f"Data restored (your API keys were preserved).\nPrevious data auto-saved to:\n{safety}",
+        )
