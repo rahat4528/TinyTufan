@@ -2,40 +2,39 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
+set "AUTO_YES=0"
+if /i "%~1"=="--yes" set "AUTO_YES=1"
+if /i "%~1"=="/y" set "AUTO_YES=1"
+if /i "%~1"=="-y" set "AUTO_YES=1"
+
 set "INSTALL_DIR=%LOCALAPPDATA%\TinyTufan"
 set "SCRIPT_DIR=%~dp0"
 if "%SCRIPT_DIR:~-1%"=="\" set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 set "SOURCE_DIR="
 
 if exist "%SCRIPT_DIR%\TinyTufan.exe" (
+    echo [TinyTufan] Found portable build beside install.bat.
     set "SOURCE_DIR=%SCRIPT_DIR%"
-) else if exist "%SCRIPT_DIR%\dist\TinyTufan\TinyTufan.exe" (
+    goto do_install
+)
+if exist "%SCRIPT_DIR%\dist\TinyTufan\TinyTufan.exe" (
+    echo [TinyTufan] Found built app in dist\TinyTufan.
     set "SOURCE_DIR=%SCRIPT_DIR%\dist\TinyTufan"
-) else (
-    echo [TinyTufan] Portable build not found. Building it now...
-    if not exist "%SCRIPT_DIR%\.venv\Scripts\python.exe" (
-        where py >nul 2>&1
-        if not errorlevel 1 (
-            py -3 -m venv "%SCRIPT_DIR%\.venv"
-        ) else (
-            python -m venv "%SCRIPT_DIR%\.venv"
-        )
-        if errorlevel 1 (
-            echo [TinyTufan] Python 3.10+ is required to build from source.
-            echo [TinyTufan] Download the portable ZIP from GitHub Releases to install without Python.
-            pause
-            exit /b 1
-        )
-    )
-    call "%SCRIPT_DIR%\build.bat"
-    if errorlevel 1 (
-        echo [TinyTufan] Build failed.
-        pause
-        exit /b 1
-    )
-    set "SOURCE_DIR=%SCRIPT_DIR%\dist\TinyTufan"
+    goto do_install
 )
 
+echo [TinyTufan] No prebuilt TinyTufan.exe found - building from source first...
+echo   Tip: To skip building, download TinyTufan-Windows-Portable.zip from GitHub Releases.
+call "%SCRIPT_DIR%\build.bat"
+if errorlevel 1 (
+    echo.
+    echo [TinyTufan] Build failed. Fix the error above and try again.
+    if "%AUTO_YES%"=="0" pause
+    exit /b 1
+)
+set "SOURCE_DIR=%SCRIPT_DIR%\dist\TinyTufan"
+
+:do_install
 if "%SOURCE_DIR:~-1%"=="\" set "SOURCE_DIR=%SOURCE_DIR:~0,-1%"
 
 echo [TinyTufan] Stopping any running TinyTufan instance...
@@ -49,7 +48,7 @@ if /i "%SOURCE_DIR%"=="%INSTALL_DIR%" goto skip_copy
 robocopy "%SOURCE_DIR%" "%INSTALL_DIR%" /E /IS /IT /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
 if errorlevel 8 (
     echo [TinyTufan] Failed to copy files. Close TinyTufan and try again.
-    pause
+    if "%AUTO_YES%"=="0" pause
     exit /b 1
 )
 :skip_copy
@@ -68,11 +67,20 @@ if errorlevel 1 (
     echo [TinyTufan] Shortcuts created on Desktop and Start Menu.
 )
 
+if not exist "%INSTALL_DIR%\TinyTufan.exe" (
+    echo [TinyTufan] Install verification failed: TinyTufan.exe missing in "%INSTALL_DIR%".
+    if "%AUTO_YES%"=="0" pause
+    exit /b 1
+)
+
 echo.
 echo [TinyTufan] Installation complete!
 echo   App folder : %INSTALL_DIR%
 echo   Executable : %INSTALL_DIR%\TinyTufan.exe
+echo   Uninstall  : %INSTALL_DIR%\uninstall.bat
 echo.
+
+if "%AUTO_YES%"=="1" exit /b 0
 set /p "LAUNCH=Launch TinyTufan now? (Y/N): "
 if /i "%LAUNCH%"=="Y" (
     start "" "%INSTALL_DIR%\TinyTufan.exe"

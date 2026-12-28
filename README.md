@@ -2,81 +2,93 @@
 
 A playful, soft-3D-styled male desktop cat companion for Windows 10 and 11 that speaks English and Bangla.
 
-See [BLUEPRINT.md](BLUEPRINT.md), [AUDIT.md](AUDIT.md), [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md), and [docs/LICENSES.md](docs/LICENSES.md).
+See [BLUEPRINT.md](BLUEPRINT.md), [CHANGELOG.md](CHANGELOG.md), [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md), and [docs/LICENSES.md](docs/LICENSES.md).
 
-## Easy Install on Windows (Recommended — No Python Needed)
+## Quick Start (Choose One)
 
-1. Go to the **Releases** page on GitHub and download **`TinyTufan-Windows-Portable.zip`**.
-2. Extract (unzip) the folder anywhere.
-3. Double-click **`install.bat`** to install TinyTufan to `%LOCALAPPDATA%\TinyTufan` and create **Desktop** and **Start Menu** shortcuts (no admin rights required).
-   - Or just double-click **`TinyTufan.exe`** to run portably without installing.
+### Option 1: Easy Install — No Python Needed (Recommended)
+1. Download **`TinyTufan-Windows-Portable.zip`** from the GitHub **Releases** page.
+2. Unzip it anywhere.
+3. Double-click **`install.bat`** to install to `%LOCALAPPDATA%\TinyTufan` with Desktop & Start Menu shortcuts (no admin rights needed).
+   - Or double-click **`TinyTufan.exe`** to run immediately without installing.
 
-To uninstall later, run **`%LOCALAPPDATA%\TinyTufan\uninstall.bat`**.
-
-## Run from Source (Developers)
-
-Requires **Python 3.10+** on Windows 10 or 11.
-
+### Option 2: Run Directly from GitHub (3 Commands)
+Requires **Python 3.10+**. If you don't have Python yet, install it in PowerShell:
+```powershell
+winget install Python.Python.3.12
+```
+Then copy and paste:
 ```powershell
 git clone https://github.com/rahat4528/TinyTufan.git
 cd TinyTufan
 .\run.bat
 ```
+`run.bat` automatically creates `.venv`, installs the compact pinned dependencies (~85 MB using `PySide6-Essentials`), and launches Tufan.
 
-`run.bat` automatically creates `.venv`, installs pinned dependencies from `requirements.txt` (`PySide6==6.12.1`, `psutil==7.2.2`, `pywin32==312`), and launches Tufan silently via `pythonw.exe`.
+### Option 3: Build & Install from Source
+```powershell
+git clone https://github.com/rahat4528/TinyTufan.git
+cd TinyTufan
+.\install.bat
+```
+This builds `dist\TinyTufan\TinyTufan.exe`, installs it to `%LOCALAPPDATA%\TinyTufan`, and creates Desktop & Start Menu shortcuts.
 
-For development & tests:
+To uninstall anytime, run:
+```powershell
+& "$env:LOCALAPPDATA\TinyTufan\uninstall.bat"
+```
+
+## Development & Tests
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\pip.exe install -r requirements-dev.txt
-.\.venv\Scripts\pytest.exe -v
+.\.venv\Scripts\pytest.exe -q
 ```
 
 ## Features
 
 - **Movement & Moods:** Drag & perch anywhere with swinging legs, natural gravity, taskbar bounce, dizziness/recovery, double-click tumble + persistent `upset` until apology (`Say sorry` or type `sorry` / `দুঃখিত`). Seven moods: `happy`, `bored` (10m idle), `sleepy` (late night / long idle), `excited`, `focused`, `dizzy`, `upset`. Refuses games while upset while still delivering alerts.
-- **Voice & Language:** Offline Windows SAPI male voice for English; online Azure `bn-BD-PradeepNeural` for Bangla (user-entered key encrypted via Windows DPAPI). Includes rounded screen-clamped speech bubbles, SHA-256 audio cache, mute, volume, FIFO queue, and one-time missing-key/401/offline notices.
+- **Voice & Language:** Offline Windows SAPI male voice for English; online Azure `bn-BD-PradeepNeural` for Bangla (your own key, DPAPI-encrypted). Includes rounded screen-clamped speech bubbles, SHA-256 audio cache, mute, volume, speed, pitch, test buttons, FIFO queue, and one-time error notices.
 - **Games:** Rock Paper Scissors (with scores & reset), Guess My Number (1–100, hints, 7 tries), and 30-second cursor-dodging Catch Me!.
 - **Productivity & Alerts:**
-  - One-time, daily, and weekly (chosen weekdays) reminders, **snooze 5/10/30 min**, missed reminders at startup.
-  - To-do list (add/complete/delete) with gentle nudges and off switch.
-  - Focus Timer (25/5 adjustable, quiet mode) + daily & weekly bar-chart statistics.
+  - One-time, daily, and weekly reminders, **snooze 5/10/30 min**, and missed reminders at startup.
+  - To-do list (add/complete/delete/clear done) with gentle nudges and off switch.
+  - Focus Timer (25/5 adjustable, persistent across restarts, quiet mode) + daily & weekly bar-chart statistics.
   - Coordinated health breaks: **water (60m)**, **eye (20m)**, **posture (45m)** — never pile up and wait during focus.
   - Battery alerts at **20%** (discharging) and **100%** (charging); handles PCs without a battery.
   - Category-based app comments (max every 10m, process-name ignore list, off switch).
-- **Extras (each can be turned off):**
+- **Extras (all toggleable):**
   - **Size slider (60–180%)** & **Click-through mode** (always reversible from the tray icon).
   - **Feed treat** & **Pet Tufan** animations (no harsh penalties for being away).
-  - **Window-top walking** (geometry-only via `win32gui.EnumWindows`, no window titles or screenshots; off by default).
-  - **3 original character skins:** `Tufan (Ginger)` (default), `Midnight (Tuxedo)`, `Cloud (Snow)`.
-- **AI Chat & Push-to-Talk Voice:** Off by default — awaiting provider/privacy approval.
+  - **3 skins & 5 outfits:** `Ginger`, `Midnight`, `Cloud` skins + `Party Hat`, `Wizard Hat`, `Sunglasses`, `Red Bowtie`, `Winter Scarf`.
+  - **Time-of-day greetings & optional festivals:** Morning/afternoon/evening/night greetings + New Year, Pohela Boishakh, and editable Eid date.
+  - **Window-top walking** & **screen-edge climbing** (geometry-only, off by default).
+  - **Second pet friend** (toggleable companion cat, off by default).
+  - **Check-only update notifier** (off by default, never auto-installs; private repo uses optional DPAPI read-only GitHub token or public HTTPS `version.json`).
+  - **Opt-in AI Chat & Push-to-Talk Voice Commands** (Gemini Interactions API, `gemini-helium` default, `store=false`, off by default — enter your own DPAPI-encrypted Gemini API key in `Settings → Extras & AI`).
 
-## Azure Speech API Key (Optional, for Bangla Voice)
+## Optional API Keys (Enter in Settings — Never Committed)
 
-1. Create an Azure AI Speech resource in the Azure Portal.
-2. Right-click Tufan → **Settings** → **General & Voice**.
-3. Enter your **Azure Speech Key** and **Azure Region** (e.g. `southeastasia`), then click **Save**.
-4. Keys are encrypted per-user with Windows DPAPI in `%APPDATA%\TinyTufan\tinytufan.db` and are never bundled or committed.
+- **Bangla Voice (Azure Speech):** Right-click Tufan → **Settings** → **General & Voice** → enter your Azure Speech Key & Region.
+- **AI Chat & Push-to-Talk (Gemini):** Right-click Tufan → **Settings** → **Extras & AI** → enable AI Chat & enter your Gemini API Key.
+- **Private-repo update check (Optional):** Right-click Tufan → **Settings** → **Extras & AI** → add a read-only GitHub PAT (`Contents: read`) or a public HTTPS `version.json` URL.
 
-## Packaging (Portable Windows App)
-
-```powershell
-build.bat
-```
-
-Output: `dist\TinyTufan\TinyTufan.exe`. Run `install.bat` afterward to install locally with shortcuts.
+All keys are encrypted per-user with Windows DPAPI in `%APPDATA%\TinyTufan\tinytufan.db` and redacted from logs.
 
 ## Privacy & Logs
 
-- No keylogging or screenshots. Only the active app's **process name** (and window rectangle geometry when window-top walking is turned on) is read locally.
-- The **only network call** is optional Bangla TTS via Azure Speech (sanitized text only; paths and filenames stripped defensively).
-- Rotating diagnostic logs are stored at `%APPDATA%\TinyTufan\tinytufan.log` (never log API keys).
+- No keylogging or screenshots. Only the active app's **process name** (and window geometry when window-top walking is enabled) is read locally.
+- Network calls happen only for features you enable: Bangla TTS (sanitized text only), opt-in AI chat/push-to-talk (`store=false`, explicit user message/clip only; temp audio deleted immediately), and opt-in check-only updates.
+- Logs: `%APPDATA%\TinyTufan\tinytufan.log` and `%APPDATA%\TinyTufan\startup_error.log`.
 
 ## Troubleshooting
 
-- **Can't click Tufan:** Click-through mode is probably ON. Right-click the **TinyTufan** tray icon → uncheck **Click-through mode**.
+- **Nothing opens when double-clicking `run.bat`:** Run it in debug mode to see the exact error:
+  ```powershell
+  .\run.bat --debug
+  ```
+- **Can't click Tufan:** Right-click the **TinyTufan** tray icon → uncheck **Click-through mode**.
 - **Tufan hidden or off-screen:** Right-click the tray icon → **Show Tufan** (or launch `TinyTufan.exe` again).
 - **Windows SmartScreen warning:** Expected for unsigned locally built apps; click *More info → Run anyway*.
-- **No English voice:** Check Windows *Settings → Time & language → Speech* for an installed male English voice (David/Mark/etc.).
-- **No Bangla voice:** Check your Azure key, region, internet connection, **Mute**, and **Volume** in Settings.
-- **Reset local data:** Quit TinyTufan and delete `%APPDATA%\TinyTufan\tinytufan.db` (and optionally `audio_cache\`).
+- **Reset local data:** Quit TinyTufan and delete `%APPDATA%\TinyTufan\tinytufan.db`.

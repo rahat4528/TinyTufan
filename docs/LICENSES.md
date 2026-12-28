@@ -4,7 +4,7 @@ TinyTufan contains only original Python code and procedural cat art. Runtime and
 
 | Package | Version | License | Role |
 |---|---|---|---|
-| PySide6 | 6.12.1 | LGPL-3.0-only / Commercial | Windows UI, transparency, animation, tray |
+| PySide6-Essentials | 6.12.1 | LGPL-3.0-only / Commercial | Windows UI, transparency, animation, tray |
 | psutil | 7.2.2 | BSD-3-Clause | Battery status & active process name |
 | pywin32 | 312 | PSF-2.0 | Windows SAPI, DPAPI, window geometry |
 | pytest | 9.2.0 | MIT | Unit & regression test runner |
