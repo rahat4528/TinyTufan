@@ -174,8 +174,10 @@ class SettingsWindow(QDialog):
 
         self._click_through = QCheckBox("Click-through mode (turn off anytime from tray)", tab)
         self._window_walking = QCheckBox("Walk on window tops (geometry only, no titles)", tab)
+        self._edge_climb = QCheckBox("Climb screen edges", tab)
         form.addRow(self._click_through)
         form.addRow(self._window_walking)
+        form.addRow(self._edge_climb)
 
         self._dark_mode = QCheckBox("Dark mode", tab)
         form.addRow(self._dark_mode)
@@ -315,6 +317,7 @@ class SettingsWindow(QDialog):
         self._eid_date.setText(s.eid_date)
         self._click_through.setChecked(s.click_through)
         self._window_walking.setChecked(s.window_walking_enabled)
+        self._edge_climb.setChecked(s.edge_climb_enabled)
         self._dark_mode.setChecked(s.dark_mode)
         self._start_with_win.setChecked(s.start_with_windows)
 
@@ -355,6 +358,7 @@ class SettingsWindow(QDialog):
             eid_date=self._eid_date.text().strip(),
             click_through=self._click_through.isChecked(),
             window_walking_enabled=self._window_walking.isChecked(),
+            edge_climb_enabled=self._edge_climb.isChecked(),
             dark_mode=self._dark_mode.isChecked(),
             focus_minutes=self._focus_min.value(),
             break_minutes=self._break_min.value(),

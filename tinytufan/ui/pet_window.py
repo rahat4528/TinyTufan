@@ -48,6 +48,7 @@ class PetWindow(QWidget):
     mute_toggled = Signal(bool)
     click_through_toggled = Signal(bool)
     window_walking_toggled = Signal(bool)
+    edge_climb_toggled = Signal(bool)
     skin_selected = Signal(str)
     outfit_selected = Signal(str)
     feed_requested = Signal()
@@ -107,6 +108,8 @@ class PetWindow(QWidget):
         self._scale_percent = 100
         self._click_through = False
         self._window_walking = False
+        self._edge_climb = False
+        self._climb_tilt_deg = 0.0
         self._catch_active = False
         self._hop_target: tuple[float, float] | None = None
         self._skin = "ginger"
@@ -173,6 +176,14 @@ class PetWindow(QWidget):
 
     def set_window_walking(self, enabled: bool) -> None:
         self._window_walking = bool(enabled)
+
+    def set_edge_climb(self, enabled: bool) -> None:
+        self._edge_climb = bool(enabled)
+        if not self._edge_climb:
+            self._climb_tilt_deg = 0.0
+
+    def set_climb_tilt(self, degrees: float) -> None:
+        self._climb_tilt_deg = float(degrees)
 
     def set_catch_active(self, active: bool) -> None:
         """While Catch Me is active, double-clicks count as catches instead of tumbling."""
@@ -286,7 +297,8 @@ class PetWindow(QWidget):
         if snap.impact_strength > 0.05:
             self._animator.trigger_squash(snap.impact_strength)
 
-        self._frame = self._animator.advance(dt, rotation_deg=snap.rotation_deg)
+        rotation = snap.rotation_deg if abs(snap.rotation_deg) > 0.01 else self._climb_tilt_deg
+        self._frame = self._animator.advance(dt, rotation_deg=rotation)
         target_pos = QPoint(int(round(snap.x)), int(round(snap.y)))
         if self.pos() != target_pos:
             self.move(target_pos)
@@ -296,6 +308,7 @@ class PetWindow(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             self._dragging = True
             self._drag_moved = False
+            self._climb_tilt_deg = 0.0
             self._state_before_press = self._physics.state
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             self._drag_offset = event.globalPosition().toPoint() - self.pos()
@@ -479,6 +492,12 @@ class PetWindow(QWidget):
         walk_action.setChecked(self._window_walking)
         walk_action.toggled.connect(self.window_walking_toggled.emit)
         menu.addAction(walk_action)
+
+        climb_action = QAction(_t("Climb screen edges", "স্ক্রিনের কিনারায় ওঠা"), menu)
+        climb_action.setCheckable(True)
+        climb_action.setChecked(self._edge_climb)
+        climb_action.toggled.connect(self.edge_climb_toggled.emit)
+        menu.addAction(climb_action)
 
         menu.addSeparator()
 
