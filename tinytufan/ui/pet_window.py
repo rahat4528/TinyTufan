@@ -13,6 +13,7 @@ from tinytufan.pet.animation import CatAnimator
 from tinytufan.pet.cat_painter import CANVAS_HEIGHT, CANVAS_WIDTH, CatPainter
 from tinytufan.pet.moods import ALL_MOODS, Mood, MoodEngine
 from tinytufan.pet.physics import PetPhysics, ScreenRect
+from tinytufan.pet.outfits import OUTFITS
 from tinytufan.pet.skins import SKINS
 from tinytufan.pet.states import PetState
 
@@ -48,6 +49,7 @@ class PetWindow(QWidget):
     click_through_toggled = Signal(bool)
     window_walking_toggled = Signal(bool)
     skin_selected = Signal(str)
+    outfit_selected = Signal(str)
     feed_requested = Signal()
     pet_requested = Signal()
     todo_requested = Signal()
@@ -108,6 +110,7 @@ class PetWindow(QWidget):
         self._catch_active = False
         self._hop_target: tuple[float, float] | None = None
         self._skin = "ginger"
+        self._outfit = "none"
 
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -177,6 +180,10 @@ class PetWindow(QWidget):
 
     def set_skin(self, skin_id: str) -> None:
         self._skin = skin_id
+        self.update()
+
+    def set_outfit(self, outfit_id: str) -> None:
+        self._outfit = outfit_id if outfit_id in OUTFITS else "none"
         self.update()
 
     def set_muted(self, muted: bool) -> None:
@@ -353,7 +360,12 @@ class PetWindow(QWidget):
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt override)
         painter = QPainter(self)
         self._painter.paint(
-            painter, QRectF(self.rect()), self._frame, self._animator.mood, skin_id=self._skin
+            painter,
+            QRectF(self.rect()),
+            self._frame,
+            self._animator.mood,
+            skin_id=self._skin,
+            outfit_id=self._outfit,
         )
         painter.end()
 
@@ -398,6 +410,14 @@ class PetWindow(QWidget):
             act.setChecked(self._skin == skin_id)
             act.triggered.connect(lambda _=False, s=skin_id: self.skin_selected.emit(s))
             skins_menu.addAction(act)
+
+        outfits_menu = menu.addMenu(_t("Outfits", "পোশাক"))
+        for oid, olabel in OUTFITS.items():
+            act = QAction(olabel, outfits_menu)
+            act.setCheckable(True)
+            act.setChecked(self._outfit == oid)
+            act.triggered.connect(lambda _=False, o=oid: self.outfit_selected.emit(o))
+            outfits_menu.addAction(act)
 
         moods_menu = menu.addMenu(_t("Moods", "মুড"))
         for mood in ALL_MOODS:

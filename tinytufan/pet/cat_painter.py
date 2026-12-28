@@ -17,6 +17,7 @@ from PySide6.QtGui import (
 
 from tinytufan.pet.animation import AnimationFrame
 from tinytufan.pet.moods import Mood
+from tinytufan.pet.outfits import DEFAULT_OUTFIT_ID, draw_outfit
 from tinytufan.pet.skins import DEFAULT_SKIN_ID, SkinPalette, get_skin
 
 # Logical canvas coordinates (centered horizontally around x=110)
@@ -61,6 +62,7 @@ class CatPainter:
         frame: AnimationFrame,
         mood: Mood = Mood.CONTENT,
         skin_id: str = DEFAULT_SKIN_ID,
+        outfit_id: str = DEFAULT_OUTFIT_ID,
     ) -> None:
         skin = get_skin(skin_id)
         self._apply_skin(skin)
@@ -121,6 +123,9 @@ class CatPainter:
         # 7. Head + ears + face (subtle bob following breathing)
         head_y = 88.0 + breath * 1.15 - frame.held_amount * 3.0
         self._draw_head_group(painter, cx, head_y, frame, mood)
+
+        # 7b. Optional procedural outfit accessory
+        draw_outfit(painter, outfit_id, cx, head_y, 128.0 + breath * 0.9)
 
         # 8. Mood & interaction accents (dizzy stars, sleepy Zzz, upset puff, treat, hearts)
         if frame.dizzy_amount > 0.02 or mood == Mood.DIZZY:

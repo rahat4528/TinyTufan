@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from tinytufan.pet.outfits import OUTFITS
 from tinytufan.pet.skins import SKINS
 from tinytufan.storage.database import WEEKDAY_NAMES, AppSettings, Storage, parse_weekly_days
 from tinytufan.ui.speech_bubble import choose_bilingual_font
@@ -158,6 +159,18 @@ class SettingsWindow(QDialog):
         for skin_id, skin in SKINS.items():
             self._skin.addItem(skin.name, skin_id)
         form.addRow("Skin:", self._skin)
+
+        self._outfit = QComboBox(tab)
+        for oid, olabel in OUTFITS.items():
+            self._outfit.addItem(olabel, oid)
+        form.addRow("Outfit:", self._outfit)
+
+        self._festivals = QCheckBox("Festival greetings (New Year, Pohela Boishakh, Eid)", tab)
+        form.addRow(self._festivals)
+
+        self._eid_date = QLineEdit(tab)
+        self._eid_date.setPlaceholderText("YYYY-MM-DD (optional)")
+        form.addRow("Eid date:", self._eid_date)
 
         self._click_through = QCheckBox("Click-through mode (turn off anytime from tray)", tab)
         self._window_walking = QCheckBox("Walk on window tops (geometry only, no titles)", tab)
@@ -296,6 +309,10 @@ class SettingsWindow(QDialog):
         self._size_slider.setValue(max(60, min(180, s.pet_scale)))
         skin_idx = self._skin.findData(s.skin)
         self._skin.setCurrentIndex(max(0, skin_idx))
+        outfit_idx = self._outfit.findData(s.outfit)
+        self._outfit.setCurrentIndex(max(0, outfit_idx))
+        self._festivals.setChecked(s.festivals_enabled)
+        self._eid_date.setText(s.eid_date)
         self._click_through.setChecked(s.click_through)
         self._window_walking.setChecked(s.window_walking_enabled)
         self._dark_mode.setChecked(s.dark_mode)
@@ -333,6 +350,9 @@ class SettingsWindow(QDialog):
             azure_speech_region=self._azure_region.text().strip().lower(),
             pet_scale=self._size_slider.value(),
             skin=str(self._skin.currentData()),
+            outfit=str(self._outfit.currentData()),
+            festivals_enabled=self._festivals.isChecked(),
+            eid_date=self._eid_date.text().strip(),
             click_through=self._click_through.isChecked(),
             window_walking_enabled=self._window_walking.isChecked(),
             dark_mode=self._dark_mode.isChecked(),
