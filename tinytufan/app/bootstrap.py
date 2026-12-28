@@ -713,6 +713,12 @@ def main(argv: list[str] | None = None) -> int:
                     updated.language,
                     updated.ai_chat_enabled,
                 )
+            if storage.has_unprotected_secrets() and not dnd_now():
+                bubble.show_message(
+                    "Warning: DPAPI encryption was unavailable; your API key was saved with a 'plain:' marker.",
+                    window.frameGeometry(),
+                    8500,
+                )
             scheduler.update_settings(updated)
             voice.update_settings(_to_voice_settings(updated))
             if updated.start_with_windows != old_autostart:
@@ -1000,6 +1006,12 @@ def main(argv: list[str] | None = None) -> int:
                     "কিছু নষ্ট সেটিংস নিরাপদে ঠিক করা হয়েছে — তোমার রিমাইন্ডার ও কাজ একদম ঠিক আছে!",
                 ),
                 duration_ms=8000,
+            )
+        elif storage.has_unprotected_secrets() and not dnd_now():
+            bubble.show_message(
+                "Warning: API keys are stored marked 'plain:' because DPAPI encryption was unavailable.",
+                window.frameGeometry(),
+                8500,
             )
         elif not settings.first_run_done:
             settings.first_run_done = True

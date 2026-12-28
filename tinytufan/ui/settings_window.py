@@ -90,6 +90,19 @@ class SettingsWindow(QDialog):
         buttons.addWidget(save_btn)
 
         root = QVBoxLayout(self)
+        self._secret_warning = QLabel(
+            "Warning: DPAPI encryption was unavailable; API keys were stored marked 'plain:'. "
+            "Protect access to %APPDATA%\\TinyTufan.",
+            self,
+        )
+        self._secret_warning.setWordWrap(True)
+        warn_bg = "#4A2218" if settings.dark_mode else "#FDE8E4"
+        warn_fg = "#FFDAD4" if settings.dark_mode else "#8C1D18"
+        self._secret_warning.setStyleSheet(
+            f"color: {warn_fg}; background: {warn_bg}; border-radius: 6px; padding: 8px;"
+        )
+        self._secret_warning.setVisible(storage.has_unprotected_secrets())
+        root.addWidget(self._secret_warning)
         root.addWidget(tabs, 1)
         root.addLayout(buttons)
 
@@ -543,6 +556,7 @@ class SettingsWindow(QDialog):
     def _on_save(self) -> None:
         updated = self._collect_settings()
         self._storage.save_settings(updated)
+        self._secret_warning.setVisible(self._storage.has_unprotected_secrets())
         self._settings = updated
         self.settings_saved.emit(updated)
         self.accept()

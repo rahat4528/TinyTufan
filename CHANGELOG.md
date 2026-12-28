@@ -2,6 +2,15 @@
 
 All notable changes to TinyTufan are documented here.
 
+## [2.0.0-rc] - 2026-12-29
+
+### Fixed & Changed (QA Audit Remediation)
+- **P0 Startup Crash Fixed:** Removed undefined `OUTFITS` stub in `PetWindow` and added headless boot + settings save smoke tests (`tests/test_boot_smoke.py`).
+- **Rooster-Only Cleanup:** Deleted dead `tinytufan/pet/animation.py` (`CatAnimator`), unified mood/physics/interaction channels into `RoosterAnimator` and `RoosterPainter`, cleaned remaining cat wording in Bangla menu & docs, and aligned docs (`AUDIT.md`, `MANUAL_CHECKLIST.md`, `BLUEPRINT.md`, `ARCHITECTURE.md`, `docs/LICENSES.md`, `README.md`) to the Bangladeshi Deshi Rooster identity (`7 interactive moods + baseline content = 8 Mood states`, `64-bit Python 3.10–3.13`).
+- **Security:** Enforced `KNOWN_AZURE_REGIONS` + `^[a-z0-9]+$` validation on Azure Speech region load, backup restore, and HTTPS host construction; added explicit `'plain:'` marker and visible Settings/bubble warning when DPAPI fallback occurs (`tinytufan/storage/secrets.py`).
+- **DND, Sound & Settings:** Routed AI chat replies and auto-update bubbles through DND checks; added live Settings volume PCM scaling to `RoosterSoundManager.play_async`; appended missing-WAV notice softly without overwriting the main message; wrapped the `Reminders` tab in `QScrollArea` so all 5 tabs scroll cleanly.
+- **Installers & CI Portability:** Pinned `pywin32==312; sys_platform == "win32"`, platform-gated DPAPI tests, hardened `uninstall.bat` (`%TEMP%` relocation, `.tinytufan_install` verification, confirmation prompt before removal, real exit codes), hardened `install.bat` (`/MIR` on `_internal`, scoped stop, marker file), and hardened `run.bat` (64-bit Python 3.10–3.13 + `pip` health validation).
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

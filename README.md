@@ -20,16 +20,16 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [CHANGELOG.md](CHANGELOG.md), [BLUEPRINT
 ## Quick Start (Simple & Fast)
 
 ### Option 1 — Portable ZIP (No Python Needed)
-> *Note:* The older `v1.1.0` ZIP on GitHub Releases predates the Deshi Rooster-only refactor. Until a new `v2.0.0` release is published, use **Option 2** (running from source) or run `.\install.bat` after cloning to build the latest Deshi Rooster edition locally.
+> *Note:* The older `v1.1.0` ZIP on GitHub Releases predates the Deshi Rooster-only refactor. Until **`v2.0.0`** is published, use **Option 2** (running from source) or run `.\install.bat` after cloning to build the latest Deshi Rooster edition locally.
 
 ### Option 2 — Direct from GitHub (3 Commands)
-Requires **Python 3.10+** (`winget install Python.Python.3.12` if missing):
+Requires **64-bit Python 3.10–3.13** (`winget install Python.Python.3.12` if missing; Python 3.14+ is not yet verified against pinned `PySide6` / `PyInstaller`):
 ```powershell
 git clone https://github.com/rahat4528/TinyTufan.git
 cd TinyTufan
 .\run.bat
 ```
-`run.bat` sets up `.venv`, installs compact dependencies (~85 MB download, ~279 MB installed on disk, using `PySide6-Essentials`), and launches the rooster.
+`run.bat` verifies 64-bit Python 3.10–3.13 and `.venv` `pip` health, installs compact dependencies (~85 MB download; ~279 MB installed `.venv` on disk using `PySide6-Essentials`), and launches TinyTufan.
 
 ## Real Rooster Sounds & Optional Real Photo
 
@@ -43,7 +43,8 @@ cd TinyTufan
 ## Easy-to-Use Interface
 
 - **Right-click menu:** Quick **`Crow now!`**, clean groups (**Play**, **Productivity**, **Settings**), and top-level **Mute**, **Hide**, **Quit**.
-- **5 clean scrollable Settings tabs:** **General**, **Sound**, **Focus & Alerts**, **Reminders**, **Extras & Backup**.
+- **5 scrollable Settings tabs:** **General**, **Sound**, **Focus & Alerts**, **Reminders**, **Extras & Backup**.
+- **Moods:** 7 reactive moods (`happy`, `bored`, `sleepy`, `excited`, `focused`, `dizzy`, `upset`) plus baseline `content` (8 total `Mood` states).
 - **Tray icon safety:** **Show Deshi Rooster**, **Bring back (reset position)**, **Click-through mode**, **Do Not Disturb**, and **Quit**.
 - **Global shortcut:** Press **`Ctrl+Alt+T`** anytime to hide or recall (uses Windows `RegisterHotKey`, no keyboard hook).
 
