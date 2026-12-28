@@ -56,7 +56,6 @@ class PetWindow(QWidget):
     edge_climb_toggled = Signal(bool)
     second_pet_toggled = Signal(bool)
     skin_selected = Signal(str)
-    outfit_selected = Signal(str)
     feed_requested = Signal()
     pet_requested = Signal()
     ai_chat_requested = Signal()
@@ -248,10 +247,6 @@ class PetWindow(QWidget):
         elif k == "alarm":
             self._rooster_animator.trigger_action("react", duration=2.0)
         return self._rooster_sounds.missing_notice_once(k)
-
-    def set_outfit(self, outfit_id: str) -> None:
-        # Outfits were removed with the cartoon cat; keep safe no-op for legacy callers/settings.
-        self._outfit = "none"
 
     def set_muted(self, muted: bool) -> None:
         self._muted = bool(muted)

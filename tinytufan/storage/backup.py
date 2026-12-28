@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from tinytufan.storage.database import AppSettings, Storage
+from tinytufan.voice.base import is_valid_azure_region
 
 BACKUP_FORMAT = "tinytufan-backup"
 BACKUP_VERSION = 1
@@ -66,8 +67,8 @@ def validate_backup(raw: object) -> dict[str, Any]:
     if not isinstance(settings, dict):
         raise BackupError("Backup 'settings' section must be an object.")
     reg = str(settings.get("azure_speech_region", "")).strip().lower()
-    if reg and (not reg.isascii() or not reg.isalnum() or not (2 <= len(reg) <= 32)):
-        raise BackupError("Backup contains an invalid azure_speech_region value.")
+    if not is_valid_azure_region(reg):
+        raise BackupError("Backup contains an unknown or invalid azure_speech_region value.")
 
     for key in ("reminders", "todos", "focus_sessions"):
         if not isinstance(raw.get(key), list):

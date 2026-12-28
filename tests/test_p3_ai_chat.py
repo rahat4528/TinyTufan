@@ -4,6 +4,8 @@ import io
 import json
 import urllib.error
 
+import sys
+
 import pytest
 
 from tinytufan.app.logging_setup import redact_secrets
@@ -120,20 +122,24 @@ def test_gemini_key_redacted_and_dpapi_persisted(tmp_path) -> None:
         assert loaded.gemini_api_key == "AIzaSyTestStoredKey1234567890"
         assert loaded.gemini_model == "gemini-3.5-flash-lite"
 
-        # Verify raw SQLite value is NOT plaintext on Windows (DPAPI encrypted)
-        import sys
-
-        raw_val = storage._conn.execute(
-            "SELECT value FROM settings WHERE key='gemini_api_key'"
-        ).fetchone()[0]
-        if sys.platform == "win32":
-            assert raw_val.startswith("dpapi:")
-
         dlg = SettingsWindow(storage, loaded)
         collected = dlg._collect_settings()
         assert collected.ai_chat_enabled is True
         assert collected.gemini_api_key == "AIzaSyTestStoredKey1234567890"
         assert collected.gemini_model == "gemini-3.5-flash-lite"
+    finally:
+        storage.close()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows DPAPI encryption requires win32")
+def test_dpapi_encrypts_api_keys_at_rest_on_windows(tmp_path) -> None:
+    storage = Storage(tmp_path / "tinytufan_dpapi.db")
+    try:
+        storage.save_settings(AppSettings(gemini_api_key="AIzaSyDpapiCheck123456789"))
+        raw_val = storage._conn.execute(
+            "SELECT value FROM settings WHERE key='gemini_api_key'"
+        ).fetchone()[0]
+        assert raw_val.startswith("dpapi:")
     finally:
         storage.close()
 

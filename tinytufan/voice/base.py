@@ -62,3 +62,29 @@ def sanitize_bangla_text(text: str, blocked_terms: Iterable[str] = ()) -> str:
         flags=re.IGNORECASE,
     )
     return re.sub(r"\s{2,}", " ", result).strip()
+
+
+_AZURE_REGION_RE = re.compile(r"^[a-z0-9]+$")
+KNOWN_AZURE_REGIONS: frozenset[str] = frozenset(
+    {
+        "eastus", "eastus2", "westus", "westus2", "westus3",
+        "centralus", "northcentralus", "southcentralus", "westcentralus",
+        "canadacentral", "canadaeast", "brazilsouth", "mexicocentral",
+        "northeurope", "westeurope", "uksouth", "ukwest",
+        "francecentral", "francesouth", "germanywestcentral", "germanynorth",
+        "norwayeast", "norwaywest", "swedencentral", "switzerlandnorth", "switzerlandwest",
+        "italynorth", "polandcentral", "spaincentral",
+        "eastasia", "southeastasia", "japaneast", "japanwest",
+        "koreacentral", "koreasouth", "australiaeast", "australiasoutheast",
+        "australiacentral", "centralindia", "southindia", "jioindiawest",
+        "uaenorth", "uaecentral", "southafricanorth", "qatarcentral", "israelcentral",
+    }
+)
+
+
+def is_valid_azure_region(region: str) -> bool:
+    """Strictly validate Azure Speech region against KNOWN_AZURE_REGIONS (no host injection)."""
+    clean = region.strip().lower()
+    if not clean:
+        return True
+    return bool(_AZURE_REGION_RE.match(clean)) and clean in KNOWN_AZURE_REGIONS

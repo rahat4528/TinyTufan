@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from tinytufan.storage.secrets import protect_secret, unprotect_secret
+from tinytufan.voice.base import is_valid_azure_region
 
 WEEKDAY_NAMES: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 _WEEKDAY_TO_IDX = {name: i for i, name in enumerate(WEEKDAY_NAMES)}
@@ -383,10 +384,10 @@ class Storage:
             data["skin"] = "deshi_rooster"
 
         reg = str(data.get("azure_speech_region", "")).strip().lower()
-        if reg and (not reg.isascii() or not reg.isalnum() or not (2 <= len(reg) <= 32)):
+        if not is_valid_azure_region(reg):
             data["azure_speech_region"] = ""
             repaired.append("azure_speech_region")
-            logger.warning("Cleared invalid azure_speech_region setting.")
+            logger.warning("Cleared unknown or invalid azure_speech_region setting.")
         else:
             data["azure_speech_region"] = reg
 

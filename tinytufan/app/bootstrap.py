@@ -131,7 +131,6 @@ def main(argv: list[str] | None = None) -> int:
     window.set_reduced_motion(settings.reduced_motion)
     window.set_scale_percent(settings.pet_scale)
     window.set_skin(settings.skin)
-    window.set_outfit(settings.outfit)
     window.set_window_walking(settings.window_walking_enabled)
     window.set_edge_climb(settings.edge_climb_enabled)
     window.set_second_pet(settings.second_pet_enabled)
@@ -647,11 +646,6 @@ def main(argv: list[str] | None = None) -> int:
 
         threading.Thread(target=_worker, name="tinytufan-update-check", daemon=True).start()
 
-    def set_outfit(outfit_id: str) -> None:
-        settings.outfit = outfit_id
-        storage.save_settings(settings)
-        window.set_outfit(outfit_id)
-
     def show_first_run_guide() -> None:
         dlg = FirstRunDialog(window, dark_mode=settings.dark_mode)
         bring_dialog_to_front(dlg)
@@ -699,7 +693,6 @@ def main(argv: list[str] | None = None) -> int:
             window.set_skin(updated.skin)
             friend.set_primary_skin(updated.skin)
             friend.set_primary_scale(updated.pet_scale)
-            window.set_outfit(updated.outfit)
             window.set_click_through(updated.click_through)
             friend.set_click_through(updated.click_through)
             tray.set_click_through(updated.click_through)
@@ -937,7 +930,6 @@ def main(argv: list[str] | None = None) -> int:
     window.second_pet_toggled.connect(set_second_pet)
     friend.hide_requested.connect(lambda: set_second_pet(False))
     window.skin_selected.connect(set_skin)
-    window.outfit_selected.connect(set_outfit)
     window.feed_requested.connect(on_feed)
     window.pet_requested.connect(on_pet)
     window.ai_chat_requested.connect(open_ai_chat)
