@@ -1,11 +1,12 @@
-"""Warm-styled Settings and Reminders window for TinyTufan."""
+"""Clean, scannable, scrollable Settings window for TinyTufan (Deshi Rooster edition)."""
 
 from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from PySide6.QtCore import QDateTime, Qt, Signal
+from PySide6.QtCore import QDateTime, Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSlider,
     QSpinBox,
     QTabWidget,
@@ -28,16 +30,23 @@ from PySide6.QtWidgets import (
 )
 
 from tinytufan.features.ai_chat import SUPPORTED_MODELS
-from tinytufan.pet.outfits import OUTFITS
-from tinytufan.pet.skins import SKINS
 from tinytufan.storage.backup import BackupError, export_backup, restore_backup
 from tinytufan.storage.database import WEEKDAY_NAMES, AppSettings, Storage, parse_weekly_days
 from tinytufan.ui.speech_bubble import choose_bilingual_font
 from tinytufan.ui.theme import danger_button_style, dialog_stylesheet, secondary_button_style
+from tinytufan.voice.animal_audio import RoosterSoundManager, resolve_rooster_sounds_dir
+
+
+def _scrollable(widget: QWidget) -> QScrollArea:
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QScrollArea.Shape.NoFrame)
+    area.setWidget(widget)
+    return area
 
 
 class SettingsWindow(QDialog):
-    """Configures TinyTufan preferences, privacy-disclosed Azure Bangla voice, and reminders."""
+    """5 calm, uncluttered tabs: General, Sound, Focus & Alerts, Reminders, Extras & Backup."""
 
     settings_saved = Signal(AppSettings)
     test_voice_requested = Signal(str, AppSettings)  # "en" or "bn"
@@ -56,17 +65,18 @@ class SettingsWindow(QDialog):
         self._settings = settings
 
         self.setWindowTitle("TinyTufan Settings")
-        self.setMinimumWidth(440)
+        self.setMinimumSize(480, 440)
+        self.resize(520, 500)
         self.setStyleSheet(dialog_stylesheet(settings.dark_mode))
-        font = choose_bilingual_font(9)
-        self.setFont(font)
+        self.setFont(choose_bilingual_font(9))
 
         tabs = QTabWidget(self)
         self._tabs = tabs
-        tabs.addTab(self._build_general_tab(), "General & Voice")
-        tabs.addTab(self._build_timers_tab(), "Timers & Alerts")
+        tabs.addTab(_scrollable(self._build_general_tab()), "General")
+        tabs.addTab(_scrollable(self._build_sound_tab()), "Sound")
+        tabs.addTab(_scrollable(self._build_timers_tab()), "Focus && Alerts")
         tabs.addTab(self._build_reminders_tab(), "Reminders")
-        tabs.addTab(self._build_updates_tab(), "Extras && AI")
+        tabs.addTab(_scrollable(self._build_extras_tab()), "Extras && Backup")
 
         save_btn = QPushButton("Save", self)
         save_btn.clicked.connect(self._on_save)
@@ -80,79 +90,34 @@ class SettingsWindow(QDialog):
         buttons.addWidget(save_btn)
 
         root = QVBoxLayout(self)
-        root.addWidget(tabs)
+        root.addWidget(tabs, 1)
         root.addLayout(buttons)
 
         self._load_values(settings)
         self._refresh_reminders()
 
     def open_reminders_tab(self) -> None:
-        self._tabs.setCurrentIndex(2)
+        self._tabs.setCurrentIndex(3)
 
     def _build_general_tab(self) -> QWidget:
-        tab = QWidget(self)
+        tab = QWidget()
         form = QFormLayout(tab)
+        form.setVerticalSpacing(12)
+
+        intro = QLabel(
+            "Character: <b>Bangladeshi Deshi Rooster (দেশি মোরগ)</b><br>"
+            "Tip: drop a transparent PNG named <code>rooster-photo.png</code> into "
+            "<code>%APPDATA%\\TinyTufan\\</code> to use your own real photo.",
+            tab,
+        )
+        intro.setWordWrap(True)
+        form.addRow(intro)
 
         self._lang = QComboBox(tab)
         self._lang.addItem("English + Bangla", "both")
         self._lang.addItem("English only", "en")
         self._lang.addItem("Bangla only (বাংলা)", "bn")
         form.addRow("Language:", self._lang)
-
-        self._voice_enabled = QCheckBox("Enable voice", tab)
-        self._voice_muted = QCheckBox("Mute audio (show bubbles only)", tab)
-        self._volume_slider = QSlider(Qt.Orientation.Horizontal, tab)
-        self._volume_slider.setRange(0, 100)
-        self._volume_label = QLabel("90%", tab)
-        self._volume_slider.valueChanged.connect(lambda v: self._volume_label.setText(f"{v}%"))
-        vol_row = QHBoxLayout()
-        vol_row.addWidget(self._volume_slider)
-        vol_row.addWidget(self._volume_label)
-
-        self._en_voice = QCheckBox("English offline male voice (Windows SAPI)", tab)
-        self._bn_voice = QCheckBox("Bangla online voice (Azure bn-BD-PradeepNeural)", tab)
-        form.addRow(self._voice_enabled)
-        form.addRow(self._voice_muted)
-        form.addRow("Volume:", vol_row)
-
-        self._rate_slider = QSlider(Qt.Orientation.Horizontal, tab)
-        self._rate_slider.setRange(-5, 5)
-        self._rate_label = QLabel("-1", tab)
-        self._rate_slider.valueChanged.connect(lambda v: self._rate_label.setText(f"{v:+d}"))
-        rate_row = QHBoxLayout()
-        rate_row.addWidget(self._rate_slider)
-        rate_row.addWidget(self._rate_label)
-        form.addRow("Speed:", rate_row)
-
-        self._pitch_slider = QSlider(Qt.Orientation.Horizontal, tab)
-        self._pitch_slider.setRange(-5, 5)
-        self._pitch_label = QLabel("0", tab)
-        self._pitch_slider.valueChanged.connect(lambda v: self._pitch_label.setText(f"{v:+d}"))
-        pitch_row = QHBoxLayout()
-        pitch_row.addWidget(self._pitch_slider)
-        pitch_row.addWidget(self._pitch_label)
-        form.addRow("Pitch:", pitch_row)
-
-        test_en = QPushButton("Test English", tab)
-        test_en.clicked.connect(lambda: self.test_voice_requested.emit("en", self._collect_settings()))
-        test_bn = QPushButton("Test Bangla", tab)
-        test_bn.clicked.connect(lambda: self.test_voice_requested.emit("bn", self._collect_settings()))
-        test_row = QHBoxLayout()
-        test_row.addWidget(test_en)
-        test_row.addWidget(test_bn)
-        form.addRow("Preview:", test_row)
-
-        form.addRow(self._en_voice)
-        form.addRow(self._bn_voice)
-
-        self._azure_key = QLineEdit(tab)
-        self._azure_key.setEchoMode(QLineEdit.EchoMode.Password)
-        self._azure_key.setPlaceholderText("Enter your own Azure Speech key")
-        form.addRow("Azure Speech Key:", self._azure_key)
-
-        self._azure_region = QLineEdit(tab)
-        self._azure_region.setPlaceholderText("e.g. southeastasia")
-        form.addRow("Azure Region:", self._azure_region)
 
         self._size_slider = QSlider(Qt.Orientation.Horizontal, tab)
         self._size_slider.setRange(60, 180)
@@ -161,7 +126,7 @@ class SettingsWindow(QDialog):
         size_row = QHBoxLayout()
         size_row.addWidget(self._size_slider)
         size_row.addWidget(self._size_label)
-        form.addRow("Size:", size_row)
+        form.addRow("Rooster size:", size_row)
 
         self._bubble_size_slider = QSlider(Qt.Orientation.Horizontal, tab)
         self._bubble_size_slider.setRange(8, 18)
@@ -172,38 +137,20 @@ class SettingsWindow(QDialog):
         bs_row.addWidget(self._bubble_size_label)
         form.addRow("Bubble text size:", bs_row)
 
-        self._skin = QComboBox(tab)
-        for skin_id, skin in SKINS.items():
-            self._skin.addItem(skin.name, skin_id)
-        self._skin.addItem("Deshi Rooster (দেশি মোরগ)", "deshi_rooster")
-        form.addRow("Skin:", self._skin)
-
-        self._outfit = QComboBox(tab)
-        for oid, olabel in OUTFITS.items():
-            self._outfit.addItem(olabel, oid)
-        form.addRow("Outfit:", self._outfit)
-
+        self._dark_mode = QCheckBox("Dark mode", tab)
+        self._reduced_motion = QCheckBox("Reduced motion (calmer animations)", tab)
         self._festivals = QCheckBox("Festival greetings (New Year, Pohela Boishakh, Eid)", tab)
+        self._start_with_win = QCheckBox("Start with Windows", tab)
+        form.addRow(self._dark_mode)
+        form.addRow(self._reduced_motion)
         form.addRow(self._festivals)
+        form.addRow(self._start_with_win)
 
         self._eid_date = QLineEdit(tab)
         self._eid_date.setPlaceholderText("YYYY-MM-DD (optional)")
         form.addRow("Eid date:", self._eid_date)
 
-        self._click_through = QCheckBox("Click-through mode (turn off anytime from tray)", tab)
-        self._window_walking = QCheckBox("Walk on window tops (geometry only, no titles)", tab)
-        self._edge_climb = QCheckBox("Climb screen edges", tab)
-        form.addRow(self._click_through)
-        form.addRow(self._window_walking)
-        form.addRow(self._edge_climb)
-
-        self._dark_mode = QCheckBox("Dark mode", tab)
-        form.addRow(self._dark_mode)
-
-        self._reduced_motion = QCheckBox("Reduced motion (calmer animations)", tab)
-        form.addRow(self._reduced_motion)
-
-        guide_btn = QPushButton("View First-Run Guide", tab)
+        guide_btn = QPushButton("View Quick Guide", tab)
         guide_btn.setStyleSheet(secondary_button_style(self._settings.dark_mode))
         guide_btn.clicked.connect(self.guide_requested.emit)
         reset_btn = QPushButton("Reset Settings...", tab)
@@ -213,24 +160,75 @@ class SettingsWindow(QDialog):
         util_row.addWidget(guide_btn)
         util_row.addWidget(reset_btn)
         form.addRow("Help / Reset:", util_row)
+        return tab
 
-        self._start_with_win = QCheckBox("Start TinyTufan with Windows", tab)
-        form.addRow(self._start_with_win)
+    def _build_sound_tab(self) -> QWidget:
+        tab = QWidget()
+        form = QFormLayout(tab)
+        form.setVerticalSpacing(12)
 
-        privacy_note = QLabel(
-            "Privacy: No keylogging or screenshots. Only the active app's process name "
-            "is read locally. The only network use is Bangla speech, which sends only "
-            "the text to be spoken—never app or file names.",
-            tab,
+        sounds_dir = resolve_rooster_sounds_dir()
+        mgr = RoosterSoundManager(sounds_dir)
+        crow_n = len(mgr.list_clips("crow"))
+        cluck_n = len(mgr.list_clips("cluck"))
+        alarm_n = len(mgr.list_clips("alarm"))
+
+        status_msg = (
+            f"<b>Real Rooster WAVs found:</b> {crow_n} crow, {cluck_n} cluck, {alarm_n} alarm.<br>"
+            "No synthetic, AI, or cartoon sounds are ever used. "
+            "Drop <code>crow_1..5.wav</code>, <code>cluck_1..2.wav</code>, and <code>alarm_1..2.wav</code> "
+            f"into:<br><code>{sounds_dir}</code>"
         )
-        privacy_note.setWordWrap(True)
-        privacy_note.setStyleSheet("color: #6B442A; background: #FDF0DF; border-radius: 6px; padding: 6px;")
-        form.addRow(privacy_note)
+        status_lbl = QLabel(status_msg, tab)
+        status_lbl.setWordWrap(True)
+        bg = "#382F29" if self._settings.dark_mode else "#FDF0DF"
+        fg = "#FFE6C4" if self._settings.dark_mode else "#6B442A"
+        status_lbl.setStyleSheet(f"color: {fg}; background: {bg}; border-radius: 6px; padding: 8px;")
+        form.addRow(status_lbl)
+
+        open_btn = QPushButton("Open rooster-sounds Folder", tab)
+        open_btn.setStyleSheet(secondary_button_style(self._settings.dark_mode))
+        open_btn.clicked.connect(lambda: (sounds_dir.mkdir(parents=True, exist_ok=True), QDesktopServices.openUrl(QUrl.fromLocalFile(str(sounds_dir)))))
+        form.addRow(open_btn)
+
+        self._voice_muted = QCheckBox("Mute all audio (show text bubbles only)", tab)
+        form.addRow(self._voice_muted)
+
+        self._volume_slider = QSlider(Qt.Orientation.Horizontal, tab)
+        self._volume_slider.setRange(0, 100)
+        self._volume_label = QLabel("90%", tab)
+        self._volume_slider.valueChanged.connect(lambda v: self._volume_label.setText(f"{v}%"))
+        vol_row = QHBoxLayout()
+        vol_row.addWidget(self._volume_slider)
+        vol_row.addWidget(self._volume_label)
+        form.addRow("Volume:", vol_row)
+
+        # Kept for compatibility/advanced TTS settings
+        self._voice_enabled = QCheckBox("Allow fallback voice settings (not used in rooster mode)", tab)
+        self._en_voice = QCheckBox("English SAPI voice", tab)
+        self._bn_voice = QCheckBox("Bangla Azure voice (bn-BD-PradeepNeural)", tab)
+        self._rate_slider = QSlider(Qt.Orientation.Horizontal, tab)
+        self._rate_slider.setRange(-5, 5)
+        self._pitch_slider = QSlider(Qt.Orientation.Horizontal, tab)
+        self._pitch_slider.setRange(-5, 5)
+        self._azure_key = QLineEdit(tab)
+        self._azure_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self._azure_key.setPlaceholderText("Optional Azure Speech key (DPAPI-encrypted)")
+        self._azure_region = QLineEdit(tab)
+        self._azure_region.setPlaceholderText("e.g. southeastasia")
+        form.addRow(self._voice_enabled)
+        form.addRow(self._en_voice)
+        form.addRow(self._bn_voice)
+        form.addRow("Voice speed:", self._rate_slider)
+        form.addRow("Voice pitch:", self._pitch_slider)
+        form.addRow("Azure Key:", self._azure_key)
+        form.addRow("Azure Region:", self._azure_region)
         return tab
 
     def _build_timers_tab(self) -> QWidget:
-        tab = QWidget(self)
+        tab = QWidget()
         form = QFormLayout(tab)
+        form.setVerticalSpacing(10)
 
         self._focus_min = QSpinBox(tab)
         self._focus_min.setRange(1, 180)
@@ -275,17 +273,17 @@ class SettingsWindow(QDialog):
 
         self._ignored_apps = QLineEdit(tab)
         self._ignored_apps.setPlaceholderText("e.g. notepad.exe, calc.exe")
-        form.addRow("Ignored apps (process names):", self._ignored_apps)
+        form.addRow("Ignored apps:", self._ignored_apps)
 
         self._todo_nudges = QCheckBox("Gentle to-do nudges every (min):", tab)
         self._todo_nudge_min = QSpinBox(tab)
         self._todo_nudge_min.setRange(5, 240)
         form.addRow(self._todo_nudges, self._todo_nudge_min)
 
-        self._dnd_enabled = QCheckBox("Do Not Disturb (no speech or popups; holds reminders)", tab)
+        self._dnd_enabled = QCheckBox("Do Not Disturb (no sound/popups; holds reminders)", tab)
         form.addRow(self._dnd_enabled)
 
-        self._dnd_sched = QCheckBox("Scheduled quiet hours (HH:MM):", tab)
+        self._dnd_sched = QCheckBox("Quiet hours (HH:MM):", tab)
         self._dnd_start = QLineEdit(tab)
         self._dnd_start.setMaximumWidth(64)
         self._dnd_start.setPlaceholderText("22:00")
@@ -305,7 +303,7 @@ class SettingsWindow(QDialog):
         self._summary_time.setPlaceholderText("20:00")
         form.addRow(self._summary_enabled, self._summary_time)
 
-        self._hotkey_enabled = QCheckBox("Global show/hide shortcut:", tab)
+        self._hotkey_enabled = QCheckBox("Show/hide shortcut:", tab)
         self._hotkey_combo = QLineEdit(tab)
         self._hotkey_combo.setMaximumWidth(120)
         self._hotkey_combo.setPlaceholderText("Ctrl+Alt+T")
@@ -357,28 +355,19 @@ class SettingsWindow(QDialog):
         layout.addWidget(del_btn)
         return tab
 
-    def _build_updates_tab(self) -> QWidget:
-        tab = QWidget(self)
+    def _build_extras_tab(self) -> QWidget:
+        tab = QWidget()
         form = QFormLayout(tab)
+        form.setVerticalSpacing(10)
 
-        self._second_pet = QCheckBox("Show a second pet friend", tab)
+        self._click_through = QCheckBox("Click-through mode (reversible from tray)", tab)
+        self._window_walking = QCheckBox("Walk on window tops (geometry only)", tab)
+        self._edge_climb = QCheckBox("Climb screen edges", tab)
+        self._second_pet = QCheckBox("Show a second rooster friend", tab)
+        form.addRow(self._click_through)
+        form.addRow(self._window_walking)
+        form.addRow(self._edge_climb)
         form.addRow(self._second_pet)
-
-        self._update_check = QCheckBox("Check for new versions at startup (never auto-installs)", tab)
-        form.addRow(self._update_check)
-
-        self._update_manifest_url = QLineEdit(tab)
-        self._update_manifest_url.setPlaceholderText("Optional public https://.../version.json")
-        form.addRow("Manifest URL:", self._update_manifest_url)
-
-        self._update_token = QLineEdit(tab)
-        self._update_token.setEchoMode(QLineEdit.EchoMode.Password)
-        self._update_token.setPlaceholderText("Optional read-only GitHub token (private repo)")
-        form.addRow("GitHub Token:", self._update_token)
-
-        check_btn = QPushButton("Check for Updates Now", tab)
-        check_btn.clicked.connect(lambda: self.check_updates_requested.emit(self._collect_settings()))
-        form.addRow(check_btn)
 
         backup_btn = QPushButton("Export Backup...", tab)
         backup_btn.setStyleSheet(secondary_button_style(self._settings.dark_mode))
@@ -391,12 +380,29 @@ class SettingsWindow(QDialog):
         br_row.addWidget(restore_btn)
         form.addRow("Backup (no API keys):", br_row)
 
+        self._update_check = QCheckBox("Check for updates at startup (never auto-installs)", tab)
+        form.addRow(self._update_check)
+
+        self._update_manifest_url = QLineEdit(tab)
+        self._update_manifest_url.setPlaceholderText("Optional public https://.../version.json")
+        form.addRow("Manifest URL:", self._update_manifest_url)
+
+        self._update_token = QLineEdit(tab)
+        self._update_token.setEchoMode(QLineEdit.EchoMode.Password)
+        self._update_token.setPlaceholderText("Optional read-only GitHub token (private repo)")
+        form.addRow("GitHub Token:", self._update_token)
+
+        check_btn = QPushButton("Check for Updates Now", tab)
+        check_btn.setStyleSheet(secondary_button_style(self._settings.dark_mode))
+        check_btn.clicked.connect(lambda: self.check_updates_requested.emit(self._collect_settings()))
+        form.addRow(check_btn)
+
         self._ai_enabled = QCheckBox("Enable AI Chat && Push-to-Talk (Gemini API, off by default)", tab)
         form.addRow(self._ai_enabled)
 
         self._gemini_key = QLineEdit(tab)
         self._gemini_key.setEchoMode(QLineEdit.EchoMode.Password)
-        self._gemini_key.setPlaceholderText("Enter your own Gemini API key (DPAPI-encrypted)")
+        self._gemini_key.setPlaceholderText("Your own Gemini API key (DPAPI-encrypted)")
         form.addRow("Gemini API Key:", self._gemini_key)
 
         self._gemini_model = QComboBox(tab)
@@ -405,49 +411,36 @@ class SettingsWindow(QDialog):
         form.addRow("Gemini Model:", self._gemini_model)
 
         note = QLabel(
-            "Updates are check-only and never auto-installed (private repo: read-only PAT or public version.json). "
-            "AI Chat sends only your typed text or push-to-talk clip with store=false — never screenshots or app/file names.",
+            "Privacy: No keylogging or screenshots. Only the active app's process name is read locally. "
+            "All API keys stay DPAPI-encrypted on your PC and are excluded from backups.",
             tab,
         )
         note.setWordWrap(True)
-        note.setStyleSheet("color: #6B442A; background: #FDF0DF; border-radius: 6px; padding: 6px;")
+        bg = "#382F29" if self._settings.dark_mode else "#FDF0DF"
+        fg = "#FFE6C4" if self._settings.dark_mode else "#6B442A"
+        note.setStyleSheet(f"color: {fg}; background: {bg}; border-radius: 6px; padding: 8px;")
         form.addRow(note)
         return tab
 
     def _load_values(self, s: AppSettings) -> None:
-        idx = self._lang.findData(s.language)
-        self._lang.setCurrentIndex(max(0, idx))
-        self._voice_enabled.setChecked(s.voice_enabled)
-        self._voice_muted.setChecked(s.voice_muted)
-        self._volume_slider.setValue(max(0, min(100, s.voice_volume)))
-        self._rate_slider.setValue(max(-5, min(5, s.voice_rate)))
-        self._pitch_slider.setValue(max(-5, min(5, s.voice_pitch)))
-        self._en_voice.setChecked(s.english_voice_enabled)
-        self._bn_voice.setChecked(s.bangla_voice_enabled)
-        self._azure_key.setText(s.azure_speech_key)
-        self._azure_region.setText(s.azure_speech_region)
+        self._lang.setCurrentIndex(max(0, self._lang.findData(s.language)))
         self._size_slider.setValue(max(60, min(180, s.pet_scale)))
         self._bubble_size_slider.setValue(max(8, min(18, s.bubble_font_size)))
-        skin_idx = self._skin.findData(s.skin)
-        self._skin.setCurrentIndex(max(0, skin_idx))
-        outfit_idx = self._outfit.findData(s.outfit)
-        self._outfit.setCurrentIndex(max(0, outfit_idx))
-        self._festivals.setChecked(s.festivals_enabled)
-        self._eid_date.setText(s.eid_date)
-        self._click_through.setChecked(s.click_through)
-        self._window_walking.setChecked(s.window_walking_enabled)
-        self._edge_climb.setChecked(s.edge_climb_enabled)
-        self._second_pet.setChecked(s.second_pet_enabled)
-        self._update_check.setChecked(s.update_check_enabled)
-        self._update_manifest_url.setText(s.update_manifest_url)
-        self._update_token.setText(s.update_github_token)
-        self._ai_enabled.setChecked(s.ai_chat_enabled)
-        self._gemini_key.setText(s.gemini_api_key)
-        gm_idx = self._gemini_model.findData(s.gemini_model)
-        self._gemini_model.setCurrentIndex(max(0, gm_idx))
         self._dark_mode.setChecked(s.dark_mode)
         self._reduced_motion.setChecked(s.reduced_motion)
+        self._festivals.setChecked(s.festivals_enabled)
+        self._eid_date.setText(s.eid_date)
         self._start_with_win.setChecked(s.start_with_windows)
+
+        self._voice_muted.setChecked(s.voice_muted)
+        self._volume_slider.setValue(max(0, min(100, s.voice_volume)))
+        self._voice_enabled.setChecked(s.voice_enabled)
+        self._en_voice.setChecked(s.english_voice_enabled)
+        self._bn_voice.setChecked(s.bangla_voice_enabled)
+        self._rate_slider.setValue(max(-5, min(5, s.voice_rate)))
+        self._pitch_slider.setValue(max(-5, min(5, s.voice_pitch)))
+        self._azure_key.setText(s.azure_speech_key)
+        self._azure_region.setText(s.azure_speech_region)
 
         self._focus_min.setValue(s.focus_minutes)
         self._break_min.setValue(s.break_minutes)
@@ -474,37 +467,38 @@ class SettingsWindow(QDialog):
         self._hotkey_enabled.setChecked(s.hotkey_enabled)
         self._hotkey_combo.setText(s.hotkey_combo)
 
+        self._click_through.setChecked(s.click_through)
+        self._window_walking.setChecked(s.window_walking_enabled)
+        self._edge_climb.setChecked(s.edge_climb_enabled)
+        self._second_pet.setChecked(s.second_pet_enabled)
+        self._update_check.setChecked(s.update_check_enabled)
+        self._update_manifest_url.setText(s.update_manifest_url)
+        self._update_token.setText(s.update_github_token)
+        self._ai_enabled.setChecked(s.ai_chat_enabled)
+        self._gemini_key.setText(s.gemini_api_key)
+        self._gemini_model.setCurrentIndex(max(0, self._gemini_model.findData(s.gemini_model)))
+
     def _collect_settings(self) -> AppSettings:
         return replace(
             self._settings,
+            skin="deshi_rooster",
             language=str(self._lang.currentData()),
-            voice_enabled=self._voice_enabled.isChecked(),
-            voice_volume=self._volume_slider.value(),
-            voice_rate=self._rate_slider.value(),
-            voice_pitch=self._pitch_slider.value(),
-            voice_muted=self._voice_muted.isChecked(),
-            english_voice_enabled=self._en_voice.isChecked(),
-            bangla_voice_enabled=self._bn_voice.isChecked(),
-            azure_speech_key=self._azure_key.text().strip(),
-            azure_speech_region=self._azure_region.text().strip().lower(),
             pet_scale=self._size_slider.value(),
             bubble_font_size=self._bubble_size_slider.value(),
-            skin=str(self._skin.currentData()),
-            outfit=str(self._outfit.currentData()),
-            festivals_enabled=self._festivals.isChecked(),
-            eid_date=self._eid_date.text().strip(),
-            click_through=self._click_through.isChecked(),
-            window_walking_enabled=self._window_walking.isChecked(),
-            edge_climb_enabled=self._edge_climb.isChecked(),
-            second_pet_enabled=self._second_pet.isChecked(),
-            update_check_enabled=self._update_check.isChecked(),
-            update_manifest_url=self._update_manifest_url.text().strip(),
-            update_github_token=self._update_token.text().strip(),
-            ai_chat_enabled=self._ai_enabled.isChecked(),
-            gemini_api_key=self._gemini_key.text().strip(),
-            gemini_model=str(self._gemini_model.currentData()),
             dark_mode=self._dark_mode.isChecked(),
             reduced_motion=self._reduced_motion.isChecked(),
+            festivals_enabled=self._festivals.isChecked(),
+            eid_date=self._eid_date.text().strip(),
+            start_with_windows=self._start_with_win.isChecked(),
+            voice_muted=self._voice_muted.isChecked(),
+            voice_volume=self._volume_slider.value(),
+            voice_enabled=self._voice_enabled.isChecked(),
+            english_voice_enabled=self._en_voice.isChecked(),
+            bangla_voice_enabled=self._bn_voice.isChecked(),
+            voice_rate=self._rate_slider.value(),
+            voice_pitch=self._pitch_slider.value(),
+            azure_speech_key=self._azure_key.text().strip(),
+            azure_speech_region=self._azure_region.text().strip().lower(),
             focus_minutes=self._focus_min.value(),
             break_minutes=self._break_min.value(),
             focus_quiet_mode=self._focus_quiet.isChecked(),
@@ -529,7 +523,16 @@ class SettingsWindow(QDialog):
             daily_summary_time=self._summary_time.text().strip() or "20:00",
             hotkey_enabled=self._hotkey_enabled.isChecked(),
             hotkey_combo=self._hotkey_combo.text().strip() or "Ctrl+Alt+T",
-            start_with_windows=self._start_with_win.isChecked(),
+            click_through=self._click_through.isChecked(),
+            window_walking_enabled=self._window_walking.isChecked(),
+            edge_climb_enabled=self._edge_climb.isChecked(),
+            second_pet_enabled=self._second_pet.isChecked(),
+            update_check_enabled=self._update_check.isChecked(),
+            update_manifest_url=self._update_manifest_url.text().strip(),
+            update_github_token=self._update_token.text().strip(),
+            ai_chat_enabled=self._ai_enabled.isChecked(),
+            gemini_api_key=self._gemini_key.text().strip(),
+            gemini_model=str(self._gemini_model.currentData()),
         )
 
     def _on_save(self) -> None:

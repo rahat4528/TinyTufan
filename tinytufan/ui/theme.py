@@ -28,21 +28,29 @@ def dialog_stylesheet(dark_mode: bool = False) -> str:
     if dark_mode:
         return (
             f"QDialog {{ background: {BG_DARK}; color: {BG_LIGHT}; }}"
+            f"QScrollArea, QScrollArea > QWidget > QWidget {{ background: {CARD_DARK}; border: none; color: {BG_LIGHT}; }}"
             f"QLabel, QCheckBox {{ color: {BG_LIGHT}; background: transparent; }}"
+            f"QCheckBox::indicator {{ width: 15px; height: 15px; border: 1.5px solid {ORANGE}; border-radius: 3px; background: #241D19; }}"
+            f"QCheckBox::indicator:checked {{ background: {TEAL}; border-color: {TEAL}; }}"
             f"QTabWidget::pane {{ border: 1.5px solid {BORDER_DARK}; border-radius: 8px; background: {CARD_DARK}; }}"
             f"QTabBar::tab {{ background: #362B24; color: {CREAM}; padding: 6px 14px; border-top-left-radius: 6px; border-top-right-radius: 6px; margin-right: 2px; }}"
             f"QTabBar::tab:selected {{ background: {TEAL}; color: #FFFFFF; font-weight: 600; }}"
-            f"QLineEdit, QSpinBox, QComboBox, QDateTimeEdit, QListWidget {{ background: #241D19; color: {BG_LIGHT}; border: 1.3px solid {BORDER_DARK}; border-radius: 6px; padding: 4px; }}"
+            f"QLineEdit, QSpinBox, QComboBox, QDateTimeEdit, QListWidget, QTextBrowser {{ background: #241D19; color: {BG_LIGHT}; border: 1.3px solid {BORDER_DARK}; border-radius: 6px; padding: 4px; }}"
+            f"QComboBox QAbstractItemView {{ background: #241D19; color: {BG_LIGHT}; selection-background-color: {TEAL}; selection-color: #FFFFFF; }}"
             f"QPushButton {{ background: {TEAL}; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 12px; font-weight: 600; }}"
             f"QPushButton:hover {{ background: {TEAL_HOVER}; }}"
         )
     return (
         f"QDialog {{ background: {BG_LIGHT}; color: {INK}; }}"
+        f"QScrollArea, QScrollArea > QWidget > QWidget {{ background: {CARD_LIGHT}; border: none; color: {INK}; }}"
         f"QLabel, QCheckBox {{ color: {INK}; background: transparent; }}"
+        f"QCheckBox::indicator {{ width: 15px; height: 15px; border: 1.5px solid {ORANGE}; border-radius: 3px; background: #FFFFFF; }}"
+        f"QCheckBox::indicator:checked {{ background: {TEAL}; border-color: {TEAL}; }}"
         f"QTabWidget::pane {{ border: 1.5px solid {ORANGE}; border-radius: 8px; background: {CARD_LIGHT}; }}"
         f"QTabBar::tab {{ background: {CREAM}; color: {INK}; padding: 6px 14px; border-top-left-radius: 6px; border-top-right-radius: 6px; margin-right: 2px; }}"
         f"QTabBar::tab:selected {{ background: {TEAL}; color: #FFFFFF; font-weight: 600; }}"
-        f"QLineEdit, QSpinBox, QComboBox, QDateTimeEdit, QListWidget {{ background: #FFFFFF; color: {INK}; border: 1.3px solid {ORANGE}; border-radius: 6px; padding: 4px; }}"
+        f"QLineEdit, QSpinBox, QComboBox, QDateTimeEdit, QListWidget, QTextBrowser {{ background: #FFFFFF; color: {INK}; border: 1.3px solid {ORANGE}; border-radius: 6px; padding: 4px; }}"
+        f"QComboBox QAbstractItemView {{ background: #FFFFFF; color: {INK}; selection-background-color: {TEAL}; selection-color: #FFFFFF; }}"
         f"QPushButton {{ background: {TEAL}; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 12px; font-weight: 600; }}"
         f"QPushButton:hover {{ background: {TEAL_HOVER}; }}"
     )

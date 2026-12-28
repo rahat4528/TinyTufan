@@ -87,7 +87,7 @@ class AppSettings:
     pet_scale: int = 100               # 60..180 percent
     click_through: bool = False
     window_walking_enabled: bool = False
-    skin: str = "ginger"               # "ginger", "midnight", "cloud"
+    skin: str = "deshi_rooster"        # Bangladeshi Deshi rooster (sole character)
     outfit: str = "none"               # "none", "party_hat", "wizard_hat", "sunglasses", "bowtie", "scarf"
     festivals_enabled: bool = True
     eid_date: str = ""                 # Optional YYYY-MM-DD (lunar date varies by region)
@@ -378,6 +378,9 @@ class Storage:
             data["language"] = defaults["language"]
             repaired.append("language")
             logger.warning("Reset invalid language setting to %r", defaults["language"])
+
+        if data["skin"] != "deshi_rooster":
+            data["skin"] = "deshi_rooster"
 
         self.repaired_settings = sorted(set(repaired))
         return AppSettings(**data)

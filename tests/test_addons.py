@@ -63,11 +63,11 @@ def test_reduced_motion_calms_animation(qtbot) -> None:
 def test_tray_bring_back_and_first_run_guide(qtbot) -> None:
     tray = TrayController()
     labels = [a.text() for a in tray.menu.actions() if not a.isSeparator()]
-    assert "Bring Tufan back (reset position)" in labels
+    assert "Bring back (reset position)" in labels
 
     with qtbot.waitSignal(tray.reset_position_requested, timeout=1000):
-        next(a for a in tray.menu.actions() if a.text() == "Bring Tufan back (reset position)").trigger()
+        next(a for a in tray.menu.actions() if a.text() == "Bring back (reset position)").trigger()
 
     dlg = FirstRunDialog()
     qtbot.addWidget(dlg)
-    assert dlg.windowTitle() == "Welcome to TinyTufan!"
+    assert "TinyTufan" in dlg.windowTitle()

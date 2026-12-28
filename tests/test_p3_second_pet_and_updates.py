@@ -101,15 +101,13 @@ def test_github_token_redacted_and_dpapi_persisted(tmp_path) -> None:
 
 
 def test_second_pet_companion_and_menu_toggle(qtbot) -> None:
-    assert pick_companion_skin("ginger") == "cloud"
-    assert pick_companion_skin("cloud") == "ginger"
-    assert pick_companion_skin("midnight") == "cloud"
+    assert pick_companion_skin("deshi_rooster") == "deshi_rooster"
 
-    friend = FriendPetWindow(primary_skin="ginger", primary_scale=100)
+    friend = FriendPetWindow(primary_skin="deshi_rooster", primary_scale=100)
     qtbot.addWidget(friend)
-    assert friend.skin == "cloud"
-    friend.set_primary_skin("cloud")
-    assert friend.skin == "ginger"
+    assert friend.skin == "deshi_rooster"
+    friend.set_primary_skin("deshi_rooster")
+    assert friend.skin == "deshi_rooster"
     friend.start()
     assert friend.isVisible() is True
     friend.stop()

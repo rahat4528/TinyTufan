@@ -10,13 +10,10 @@ from PySide6.QtGui import QAction, QGuiApplication, QPainter
 from PySide6.QtWidgets import QMenu, QWidget
 
 from tinytufan.pet.animation import CatAnimator
-from tinytufan.pet.cat_painter import CANVAS_HEIGHT, CANVAS_WIDTH, CatPainter
 from tinytufan.pet.moods import ALL_MOODS, Mood, MoodEngine
-from tinytufan.pet.outfits import OUTFITS
 from tinytufan.pet.physics import PetPhysics, ScreenRect
 from tinytufan.pet.rooster_animation import RoosterAnimator
-from tinytufan.pet.rooster_painter import RoosterPainter
-from tinytufan.pet.skins import SKINS
+from tinytufan.pet.rooster_painter import CANVAS_HEIGHT, CANVAS_WIDTH, RoosterPainter
 from tinytufan.pet.states import PetState
 from tinytufan.voice.animal_audio import RoosterSoundManager
 
@@ -75,7 +72,7 @@ class PetWindow(QWidget):
     def __init__(
         self,
         animator: CatAnimator | None = None,
-        painter: CatPainter | None = None,
+        painter: RoosterPainter | None = None,
         physics: PetPhysics | None = None,
         mood_engine: MoodEngine | None = None,
         clock: Callable[[], float] | None = None,
@@ -83,7 +80,7 @@ class PetWindow(QWidget):
     ) -> None:
         super().__init__(parent)
         self._animator = animator or CatAnimator()
-        self._painter = painter or CatPainter()
+        self._painter = painter or RoosterPainter()
         self._clock = clock or time.monotonic
         self._mood_engine = mood_engine or MoodEngine(clock=self._clock)
         self._last_tick = self._clock()
@@ -124,10 +121,10 @@ class PetWindow(QWidget):
         self._climb_tilt_deg = 0.0
         self._catch_active = False
         self._hop_target: tuple[float, float] | None = None
-        self._skin = "ginger"
+        self._skin = ROOSTER_SKIN_ID
         self._outfit = "none"
         self._rooster_animator = RoosterAnimator()
-        self._rooster_painter = RoosterPainter()
+        self._rooster_painter = self._painter
         self._rooster_frame = self._rooster_animator.advance(0.05)
         self._rooster_sounds = RoosterSoundManager()
         self._rooster_crow_clip = None
@@ -211,10 +208,7 @@ class PetWindow(QWidget):
         self._catch_active = bool(active)
 
     def set_skin(self, skin_id: str) -> None:
-        self._skin = skin_id
-        if self._skin != ROOSTER_SKIN_ID:
-            self._rooster_sounds.stop()
-            self._rooster_crow_clip = None
+        self._skin = ROOSTER_SKIN_ID
         if self.isVisible():
             self.update()
 
@@ -454,17 +448,7 @@ class PetWindow(QWidget):
 
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt override)
         painter = QPainter(self)
-        if self._skin == ROOSTER_SKIN_ID:
-            self._rooster_painter.paint(painter, QRectF(self.rect()), self._rooster_frame)
-        else:
-            self._painter.paint(
-                painter,
-                QRectF(self.rect()),
-                self._frame,
-                self._animator.mood,
-                skin_id=self._skin,
-                outfit_id=self._outfit,
-            )
+        self._rooster_painter.paint(painter, QRectF(self.rect()), self._rooster_frame)
         painter.end()
 
     def build_context_menu(self) -> QMenu:
@@ -484,6 +468,12 @@ class PetWindow(QWidget):
             menu.addAction(type_sorry)
             menu.addSeparator()
 
+        # Quick 1-click rooster crow right at the top
+        crow_act = QAction(_t("Crow now!", "মোরগের ডাক"), menu)
+        crow_act.triggered.connect(lambda _=False: self.trigger_rooster_crow())
+        menu.addAction(crow_act)
+        menu.addSeparator()
+
         # --- Play group ---
         play_menu = menu.addMenu(_t("Play", "খেলা ও মজা"))
         games_menu = play_menu.addMenu(_t("Games", "গেমস"))
@@ -496,11 +486,11 @@ class PetWindow(QWidget):
             act.triggered.connect(lambda _=False, k=key: self.game_requested.emit(k))
             games_menu.addAction(act)
 
-        feed_action = QAction(_t("Feed treat", "খাবার দাও"), play_menu)
+        feed_action = QAction(_t("Feed grain", "খাবার দাও"), play_menu)
         feed_action.triggered.connect(self.feed_requested.emit)
         play_menu.addAction(feed_action)
 
-        pet_action = QAction(_t("Pet Tufan", "আদর করো"), play_menu)
+        pet_action = QAction(_t("Pet rooster", "আদর করো"), play_menu)
         pet_action.triggered.connect(self.pet_requested.emit)
         play_menu.addAction(pet_action)
 
@@ -509,32 +499,6 @@ class PetWindow(QWidget):
         play_menu.addAction(chat_action)
 
         play_menu.addSeparator()
-
-        skins_menu = play_menu.addMenu(_t("Skins", "স্কিন"))
-        for skin_id, skin in SKINS.items():
-            act = QAction(skin.name, skins_menu)
-            act.setCheckable(True)
-            act.setChecked(self._skin == skin_id)
-            act.triggered.connect(lambda _=False, s=skin_id: self.skin_selected.emit(s))
-            skins_menu.addAction(act)
-        rooster_act = QAction(_t("Deshi Rooster (দেশি মোরগ)", "দেশি মোরগ"), skins_menu)
-        rooster_act.setCheckable(True)
-        rooster_act.setChecked(self._skin == ROOSTER_SKIN_ID)
-        rooster_act.triggered.connect(lambda _=False: self.skin_selected.emit(ROOSTER_SKIN_ID))
-        skins_menu.addAction(rooster_act)
-
-        if self._skin == ROOSTER_SKIN_ID:
-            crow_act = QAction(_t("Crow (Deshi Rooster)", "মোরগের ডাক"), play_menu)
-            crow_act.triggered.connect(lambda _=False: self.trigger_rooster_crow())
-            play_menu.addAction(crow_act)
-
-        outfits_menu = play_menu.addMenu(_t("Outfits", "পোশাক"))
-        for oid, olabel in OUTFITS.items():
-            act = QAction(olabel, outfits_menu)
-            act.setCheckable(True)
-            act.setChecked(self._outfit == oid)
-            act.triggered.connect(lambda _=False, o=oid: self.outfit_selected.emit(o))
-            outfits_menu.addAction(act)
 
         moods_menu = play_menu.addMenu(_t("Moods", "মুড"))
         for mood in ALL_MOODS:
