@@ -43,6 +43,7 @@ class SettingsWindow(QDialog):
     test_voice_requested = Signal(str, AppSettings)  # "en" or "bn"
     check_updates_requested = Signal(AppSettings)
     backup_restored = Signal()
+    guide_requested = Signal()
 
     def __init__(
         self,
@@ -197,6 +198,20 @@ class SettingsWindow(QDialog):
 
         self._dark_mode = QCheckBox("Dark mode", tab)
         form.addRow(self._dark_mode)
+
+        self._reduced_motion = QCheckBox("Reduced motion (calmer animations)", tab)
+        form.addRow(self._reduced_motion)
+
+        guide_btn = QPushButton("View First-Run Guide", tab)
+        guide_btn.setStyleSheet(secondary_button_style(self._settings.dark_mode))
+        guide_btn.clicked.connect(self.guide_requested.emit)
+        reset_btn = QPushButton("Reset Settings...", tab)
+        reset_btn.setStyleSheet(danger_button_style())
+        reset_btn.clicked.connect(self._on_reset_settings)
+        util_row = QHBoxLayout()
+        util_row.addWidget(guide_btn)
+        util_row.addWidget(reset_btn)
+        form.addRow("Help / Reset:", util_row)
 
         self._start_with_win = QCheckBox("Start TinyTufan with Windows", tab)
         form.addRow(self._start_with_win)
@@ -430,6 +445,7 @@ class SettingsWindow(QDialog):
         gm_idx = self._gemini_model.findData(s.gemini_model)
         self._gemini_model.setCurrentIndex(max(0, gm_idx))
         self._dark_mode.setChecked(s.dark_mode)
+        self._reduced_motion.setChecked(s.reduced_motion)
         self._start_with_win.setChecked(s.start_with_windows)
 
         self._focus_min.setValue(s.focus_minutes)
@@ -487,6 +503,7 @@ class SettingsWindow(QDialog):
             gemini_api_key=self._gemini_key.text().strip(),
             gemini_model=str(self._gemini_model.currentData()),
             dark_mode=self._dark_mode.isChecked(),
+            reduced_motion=self._reduced_motion.isChecked(),
             focus_minutes=self._focus_min.value(),
             break_minutes=self._break_min.value(),
             focus_quiet_mode=self._focus_quiet.isChecked(),
@@ -592,4 +609,27 @@ class SettingsWindow(QDialog):
             self,
             "Restore Complete",
             f"Data restored (your API keys were preserved).\nPrevious data auto-saved to:\n{safety}",
+        )
+
+    def _on_reset_settings(self) -> None:
+        answer = QMessageBox.question(
+            self,
+            "Reset Settings",
+            "Reset all settings back to defaults?\n\n"
+            "Your reminders, tasks, deadlines, and focus history will be kept.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        defaults = self._storage.reset_settings_keep_data(keep_first_run_done=True)
+        defaults.is_upset = self._settings.is_upset
+        self._storage.save_settings(defaults)
+        self._settings = defaults
+        self._load_values(defaults)
+        self.settings_saved.emit(defaults)
+        QMessageBox.information(
+            self,
+            "Settings Reset",
+            "Settings were reset to defaults. Your reminders, tasks, deadlines, and statistics were kept.",
         )

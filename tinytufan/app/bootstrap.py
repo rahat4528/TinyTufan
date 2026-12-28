@@ -53,6 +53,7 @@ from tinytufan.storage.database import AppSettings, Reminder, Storage
 from tinytufan.ui.ai_chat_dialog import AiChatDialog
 from tinytufan.ui.apology_dialog import ApologyDialog
 from tinytufan.ui.deadlines_dialog import DeadlinesDialog
+from tinytufan.ui.first_run_dialog import FirstRunDialog
 from tinytufan.ui.friend_pet import FriendPetWindow
 from tinytufan.ui.game_panels import CatchMeDialog, GuessNumberDialog, RpsDialog
 from tinytufan.ui.pet_window import PetWindow, collect_screen_rects
@@ -126,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     window.set_language(settings.language)
     window.set_muted(settings.voice_muted)
     window.set_dnd(settings.dnd_enabled)
+    window.set_reduced_motion(settings.reduced_motion)
     window.set_scale_percent(settings.pet_scale)
     window.set_skin(settings.skin)
     window.set_outfit(settings.outfit)
@@ -635,6 +637,18 @@ def main(argv: list[str] | None = None) -> int:
         storage.save_settings(settings)
         window.set_outfit(outfit_id)
 
+    def show_first_run_guide() -> None:
+        dlg = FirstRunDialog(window, dark_mode=settings.dark_mode)
+        bring_dialog_to_front(dlg)
+        dlg.exec()
+
+    def reset_pet_position() -> None:
+        window.place_default()
+        window.bring_to_front()
+        settings.last_x = -1
+        settings.last_y = -1
+        storage.save_settings(settings)
+
     def open_settings(reminders_tab: bool = False) -> None:
         existing = open_dialogs.get("settings")
         if isinstance(existing, SettingsWindow) and existing.isVisible():
@@ -656,6 +670,7 @@ def main(argv: list[str] | None = None) -> int:
             window.set_language(updated.language)
             window.set_muted(updated.voice_muted)
             window.set_dnd(updated.dnd_enabled)
+            window.set_reduced_motion(updated.reduced_motion)
             tray.set_dnd(updated.dnd_enabled)
             window.set_scale_percent(updated.pet_scale)
             bubble.set_font_size(updated.bubble_font_size)
@@ -706,6 +721,7 @@ def main(argv: list[str] | None = None) -> int:
             settings = storage.load_settings()
             scheduler.update_settings(settings)
             window.set_dnd(settings.dnd_enabled)
+            window.set_reduced_motion(settings.reduced_motion)
             tray.set_dnd(settings.dnd_enabled)
             stats_dlg = open_dialogs.get("stats")
             if isinstance(stats_dlg, StatsDialog) and stats_dlg.isVisible():
@@ -716,6 +732,7 @@ def main(argv: list[str] | None = None) -> int:
 
         dlg.settings_saved.connect(on_saved)
         dlg.backup_restored.connect(on_restored)
+        dlg.guide_requested.connect(show_first_run_guide)
         dlg.test_voice_requested.connect(on_test_voice)
         dlg.check_updates_requested.connect(lambda preview_cfg: run_update_check(preview_cfg, manual=True))
         open_dialogs["settings"] = dlg
@@ -878,6 +895,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     guard.activation_requested.connect(window.bring_to_front)
     tray.show_requested.connect(window.bring_to_front)
+    tray.reset_position_requested.connect(reset_pet_position)
     tray.click_through_toggled.connect(set_click_through)
     tray.dnd_toggled.connect(set_dnd)
     tray.todo_requested.connect(open_todo)
@@ -965,16 +983,19 @@ def main(argv: list[str] | None = None) -> int:
                 prompt_reminder(r)
         elif mood_engine.is_upset:
             say(pick_line(UPSET_LINES, rng))
+        elif storage.repaired_settings:
+            fixed = ", ".join(storage.repaired_settings[:4])
+            say(
+                BilingualLine(
+                    f"A few damaged settings ({fixed}) were reset safely. Your reminders and tasks are intact!",
+                    "কিছু নষ্ট সেটিংস নিরাপদে ঠিক করা হয়েছে — তোমার রিমাইন্ডার ও কাজ একদম ঠিক আছে!",
+                ),
+                duration_ms=8000,
+            )
         elif not settings.first_run_done:
             settings.first_run_done = True
             storage.save_settings(settings)
-            say(
-                BilingualLine(
-                    "Hi! Drag me to perch, right-click for menu/games/settings, double-click gently? I'll tumble! Tray icon always brings me back.",
-                    "হ্যালো! ড্র্যাগ করে যেখানে খুশি বসাও, রাইট-ক্লিকে মেনু/গেমস/সেটিংস। ট্রে আইকন থেকে সবসময় ফিরে পাবে!",
-                ),
-                duration_ms=9000,
-            )
+            show_first_run_guide()
         else:
             line, tag = pick_startup_greeting(
                 festivals_enabled=settings.festivals_enabled,

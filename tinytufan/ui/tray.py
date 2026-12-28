@@ -29,6 +29,7 @@ class TrayController(QObject):
     """Owns the system tray icon and ensures Tufan can always be restored, configured, or quit."""
 
     show_requested = Signal()
+    reset_position_requested = Signal()
     click_through_toggled = Signal(bool)
     dnd_toggled = Signal(bool)
     settings_requested = Signal()
@@ -47,6 +48,10 @@ class TrayController(QObject):
         self._show_action = QAction("Show Tufan", self._menu)
         self._show_action.triggered.connect(self.show_requested.emit)
         self._menu.addAction(self._show_action)
+
+        self._reset_pos_action = QAction("Bring Tufan back (reset position)", self._menu)
+        self._reset_pos_action.triggered.connect(self.reset_position_requested.emit)
+        self._menu.addAction(self._reset_pos_action)
 
         games_menu = self._menu.addMenu("Games")
         for key, label in (

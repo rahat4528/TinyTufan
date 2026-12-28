@@ -57,10 +57,12 @@ class CatAnimator:
         rng: random.Random | None = None,
         state: PetState = PetState.PERCHED,
         mood: Mood = Mood.CONTENT,
+        reduced_motion: bool = False,
     ) -> None:
         self._rng = rng or random.Random()
         self.state = state
         self.mood = mood
+        self.reduced_motion = bool(reduced_motion)
 
         self._elapsed = 0.0
         self._blink_timer = 0.0
@@ -94,6 +96,8 @@ class CatAnimator:
         self._pet_timer = max(0.5, float(duration))
 
     def trigger_squash(self, strength: float) -> None:
+        if self.reduced_motion:
+            return
         s = max(0.0, min(1.0, strength))
         self._squash_x = 1.0 + 0.24 * s
         self._squash_y = 1.0 - 0.22 * s
@@ -207,9 +211,10 @@ class CatAnimator:
             breath_speed, breath_amp = 2.25, 1.9
 
         breath_wave = math.sin(t * breath_speed)
-        breath_offset = breath_wave * breath_amp
-        breath_scale_x = 1.0 + breath_wave * 0.022
-        breath_scale_y = 1.0 - breath_wave * 0.018
+        calm = 0.32 if self.reduced_motion else 1.0
+        breath_offset = breath_wave * breath_amp * calm
+        breath_scale_x = 1.0 + breath_wave * 0.022 * calm
+        breath_scale_y = 1.0 - breath_wave * 0.018 * calm
 
         # Tail speed & amplitude per mood
         if m == Mood.EXCITED:
@@ -229,8 +234,12 @@ class CatAnimator:
 
         tail_speed += 2.4 * self._fall_amount + 1.2 * self._held_amount
         tail_amp += 10.0 * self._fall_amount + 5.0 * self._held_amount
-        tail_angle = math.sin(t * tail_speed) * tail_amp + math.sin(t * tail_speed * 2.0 + 0.6) * 4.5
-        tail_tip_curl = math.sin(t * tail_speed - 1.1) * (16.0 + 8.0 * self._fall_amount)
+        tail_gain = 0.22 if self.reduced_motion else 1.0
+        tail_angle = (
+            math.sin(t * tail_speed) * tail_amp
+            + math.sin(t * tail_speed * 2.0 + 0.6) * 4.5
+        ) * tail_gain
+        tail_tip_curl = math.sin(t * tail_speed - 1.1) * (16.0 + 8.0 * self._fall_amount) * tail_gain
 
         # Leg swinging per state & mood
         if self.state == PetState.PERCHED:
@@ -257,8 +266,9 @@ class CatAnimator:
         else:
             swing_gain, swing_speed = 0.15, 2.65
 
-        leg_swing_left = math.sin(t * swing_speed) * 13.5 * swing_gain
-        leg_swing_right = math.sin(t * swing_speed + math.pi) * 13.5 * swing_gain
+        leg_gain = 0.2 if self.reduced_motion else 1.0
+        leg_swing_left = math.sin(t * swing_speed) * 13.5 * swing_gain * leg_gain
+        leg_swing_right = math.sin(t * swing_speed + math.pi) * 13.5 * swing_gain * leg_gain
 
         # Blink floor for sleepy / bored droopy eyes
         blink = self._blink_amount
@@ -276,8 +286,8 @@ class CatAnimator:
             tail_tip_curl=tail_tip_curl,
             leg_swing_left=leg_swing_left,
             leg_swing_right=leg_swing_right,
-            ear_twitch_left=left_twitch,
-            ear_twitch_right=right_twitch,
+            ear_twitch_left=0.0 if self.reduced_motion else left_twitch,
+            ear_twitch_right=0.0 if self.reduced_motion else right_twitch,
             rotation_deg=self._rotation_deg,
             squash_x=self._squash_x,
             squash_y=self._squash_y,

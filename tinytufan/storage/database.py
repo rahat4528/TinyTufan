@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 from dataclasses import asdict, dataclass
@@ -108,6 +109,7 @@ class AppSettings:
     hotkey_enabled: bool = True
     hotkey_combo: str = "Ctrl+Alt+T"
     bubble_font_size: int = 10         # 8..18 pt
+    reduced_motion: bool = False       # Calms animations for comfort
     start_with_windows: bool = False
     is_upset: bool = False
 
@@ -177,6 +179,7 @@ _BOOL_FIELDS = {
     "dnd_schedule_enabled",
     "daily_summary_enabled",
     "hotkey_enabled",
+    "reduced_motion",
     "dark_mode",
     "first_run_done",
     "start_with_windows",
@@ -209,6 +212,7 @@ class Storage:
         self.db_path = Path(db_path) if db_path is not None else default_db_path()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.recovered_from_corruption = False
+        self.repaired_settings: list[str] = []
         self._conn = self._open_and_init()
 
     def _open_and_init(self) -> sqlite3.Connection:
@@ -319,25 +323,71 @@ class Storage:
             )
 
     def load_settings(self) -> AppSettings:
+        logger = logging.getLogger("tinytufan.storage")
+        defaults: dict[str, Any] = asdict(AppSettings())
+        data: dict[str, Any] = dict(defaults)
+        repaired: list[str] = []
         rows = self._conn.execute("SELECT key, value FROM settings").fetchall()
-        data: dict[str, Any] = asdict(AppSettings())
         for row in rows:
             key = row["key"]
-            raw = row["value"]
+            raw = str(row["value"])
             if key not in data:
                 continue
             if key in _BOOL_FIELDS:
-                data[key] = raw.lower() in ("1", "true", "yes")
+                if raw.lower() in ("1", "true", "yes", "0", "false", "no"):
+                    data[key] = raw.lower() in ("1", "true", "yes")
+                else:
+                    repaired.append(key)
+                    logger.warning("Repaired invalid boolean setting '%s' (value=%r)", key, raw)
             elif key in _INT_FIELDS:
                 try:
                     data[key] = int(raw)
                 except ValueError:
-                    pass
+                    repaired.append(key)
+                    logger.warning("Repaired invalid integer setting '%s' (value=%r)", key, raw)
             elif key in ("azure_speech_key", "update_github_token", "gemini_api_key"):
                 data[key] = unprotect_secret(raw)
             else:
                 data[key] = raw
+
+        # Sanity-check bounded fields so damaged values never break the app or lose user data.
+        bounds = {
+            "voice_volume": (0, 100),
+            "voice_rate": (-5, 5),
+            "voice_pitch": (-5, 5),
+            "focus_minutes": (1, 180),
+            "break_minutes": (1, 60),
+            "water_interval_minutes": (5, 240),
+            "eye_break_minutes": (5, 180),
+            "posture_break_minutes": (5, 240),
+            "battery_low_percent": (5, 50),
+            "battery_full_percent": (80, 100),
+            "app_comment_cooldown_minutes": (1, 120),
+            "todo_nudge_minutes": (5, 240),
+            "pet_scale": (60, 180),
+            "bubble_font_size": (8, 18),
+        }
+        for key, (lo, hi) in bounds.items():
+            val = data[key]
+            if not (lo <= val <= hi):
+                data[key] = defaults[key]
+                repaired.append(key)
+                logger.warning("Reset out-of-range setting '%s' (%r) to default %r", key, val, defaults[key])
+
+        if data["language"] not in ("en", "bn", "both"):
+            data["language"] = defaults["language"]
+            repaired.append("language")
+            logger.warning("Reset invalid language setting to %r", defaults["language"])
+
+        self.repaired_settings = sorted(set(repaired))
         return AppSettings(**data)
+
+    def reset_settings_keep_data(self, keep_first_run_done: bool = True) -> AppSettings:
+        """Reset preferences to defaults while preserving reminders, tasks, deadlines, and focus history."""
+        defaults = AppSettings(first_run_done=keep_first_run_done)
+        self.save_settings(defaults)
+        self.repaired_settings = []
+        return defaults
 
     def save_settings(self, settings: AppSettings) -> None:
         payload = asdict(settings)

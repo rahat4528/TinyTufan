@@ -215,6 +215,10 @@ class PetWindow(QWidget):
     def set_dnd(self, enabled: bool) -> None:
         self._dnd = bool(enabled)
 
+    def set_reduced_motion(self, enabled: bool) -> None:
+        self._animator.reduced_motion = bool(enabled)
+        self._timer.setInterval(66 if enabled else self.FRAME_INTERVAL_MS)
+
     def _connect_screen_signals(self) -> None:
         app = QGuiApplication.instance()
         if isinstance(app, QGuiApplication):

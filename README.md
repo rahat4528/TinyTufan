@@ -15,7 +15,7 @@ A playful, soft-3D-styled male desktop cat companion for Windows 10 and 11 that 
   <img src="assets/tufan_outfits.png" alt="TinyTufan outfits" width="640" />
 </p>
 
-See [BLUEPRINT.md](BLUEPRINT.md), [CHANGELOG.md](CHANGELOG.md), [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md), and [docs/LICENSES.md](docs/LICENSES.md).
+See [BLUEPRINT.md](BLUEPRINT.md), [ARCHITECTURE.md](ARCHITECTURE.md), [CHANGELOG.md](CHANGELOG.md), [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md), and [docs/LICENSES.md](docs/LICENSES.md).
 
 ## Quick Start (Choose One)
 
