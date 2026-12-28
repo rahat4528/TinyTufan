@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from tinytufan.features.ai_chat import SUPPORTED_MODELS
 from tinytufan.pet.outfits import OUTFITS
 from tinytufan.pet.skins import SKINS
 from tinytufan.storage.database import WEEKDAY_NAMES, AppSettings, Storage, parse_weekly_days
@@ -60,7 +61,7 @@ class SettingsWindow(QDialog):
         tabs.addTab(self._build_general_tab(), "General & Voice")
         tabs.addTab(self._build_timers_tab(), "Timers & Alerts")
         tabs.addTab(self._build_reminders_tab(), "Reminders")
-        tabs.addTab(self._build_updates_tab(), "Friend & Updates")
+        tabs.addTab(self._build_updates_tab(), "Extras && AI")
 
         save_btn = QPushButton("Save", self)
         save_btn.clicked.connect(self._on_save)
@@ -321,11 +322,22 @@ class SettingsWindow(QDialog):
         check_btn.clicked.connect(lambda: self.check_updates_requested.emit(self._collect_settings()))
         form.addRow(check_btn)
 
+        self._ai_enabled = QCheckBox("Enable AI Chat && Push-to-Talk (Gemini API, off by default)", tab)
+        form.addRow(self._ai_enabled)
+
+        self._gemini_key = QLineEdit(tab)
+        self._gemini_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self._gemini_key.setPlaceholderText("Enter your own Gemini API key (DPAPI-encrypted)")
+        form.addRow("Gemini API Key:", self._gemini_key)
+
+        self._gemini_model = QComboBox(tab)
+        for mid, label in SUPPORTED_MODELS:
+            self._gemini_model.addItem(label, mid)
+        form.addRow("Gemini Model:", self._gemini_model)
+
         note = QLabel(
-            "Updates are check-only and never downloaded or installed automatically. "
-            "For a private GitHub repo, either provide a fine-grained read-only token "
-            "(Contents: read, stored encrypted locally with Windows DPAPI) or host a "
-            "public HTTPS version.json file.",
+            "Updates are check-only and never auto-installed (private repo: read-only PAT or public version.json). "
+            "AI Chat sends only your typed text or push-to-talk clip with store=false — never screenshots or app/file names.",
             tab,
         )
         note.setWordWrap(True)
@@ -359,6 +371,10 @@ class SettingsWindow(QDialog):
         self._update_check.setChecked(s.update_check_enabled)
         self._update_manifest_url.setText(s.update_manifest_url)
         self._update_token.setText(s.update_github_token)
+        self._ai_enabled.setChecked(s.ai_chat_enabled)
+        self._gemini_key.setText(s.gemini_api_key)
+        gm_idx = self._gemini_model.findData(s.gemini_model)
+        self._gemini_model.setCurrentIndex(max(0, gm_idx))
         self._dark_mode.setChecked(s.dark_mode)
         self._start_with_win.setChecked(s.start_with_windows)
 
@@ -404,6 +420,9 @@ class SettingsWindow(QDialog):
             update_check_enabled=self._update_check.isChecked(),
             update_manifest_url=self._update_manifest_url.text().strip(),
             update_github_token=self._update_token.text().strip(),
+            ai_chat_enabled=self._ai_enabled.isChecked(),
+            gemini_api_key=self._gemini_key.text().strip(),
+            gemini_model=str(self._gemini_model.currentData()),
             dark_mode=self._dark_mode.isChecked(),
             focus_minutes=self._focus_min.value(),
             break_minutes=self._break_min.value(),

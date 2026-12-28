@@ -95,6 +95,9 @@ class AppSettings:
     update_check_enabled: bool = False
     update_github_token: str = ""      # Optional read-only PAT (DPAPI-encrypted)
     update_manifest_url: str = ""      # Optional public version.json URL
+    ai_chat_enabled: bool = False      # Opt-in only (off by default)
+    gemini_api_key: str = ""           # Encrypted via DPAPI at rest; never bundled
+    gemini_model: str = "gemini-helium"
     start_with_windows: bool = False
     is_upset: bool = False
 
@@ -148,6 +151,7 @@ _BOOL_FIELDS = {
     "edge_climb_enabled",
     "second_pet_enabled",
     "update_check_enabled",
+    "ai_chat_enabled",
     "dark_mode",
     "first_run_done",
     "start_with_windows",
@@ -283,7 +287,7 @@ class Storage:
                     data[key] = int(raw)
                 except ValueError:
                     pass
-            elif key in ("azure_speech_key", "update_github_token"):
+            elif key in ("azure_speech_key", "update_github_token", "gemini_api_key"):
                 data[key] = unprotect_secret(raw)
             else:
                 data[key] = raw
@@ -293,6 +297,7 @@ class Storage:
         payload = asdict(settings)
         payload["azure_speech_key"] = protect_secret(settings.azure_speech_key)
         payload["update_github_token"] = protect_secret(settings.update_github_token)
+        payload["gemini_api_key"] = protect_secret(settings.gemini_api_key)
         with self._conn:
             self._conn.executemany(
                 """

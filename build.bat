@@ -2,14 +2,53 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-if not exist ".venv\Scripts\pyinstaller.exe" (
-    echo [TinyTufan] Installing build dependencies...
-    ".venv\Scripts\python.exe" -m pip install -r requirements-dev.txt
-    if errorlevel 1 exit /b 1
+set "VENV_DIR=.venv"
+set "VENV_PY=%VENV_DIR%\Scripts\python.exe"
+set "PYI_EXE=%VENV_DIR%\Scripts\pyinstaller.exe"
+
+if exist "%VENV_PY%" goto check_deps
+
+echo [1/3] Looking for Python 3.10+...
+set "SYS_PY="
+where py >nul 2>&1
+if not errorlevel 1 (
+    py -3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
+    if not errorlevel 1 set "SYS_PY=py -3"
+)
+if not defined SYS_PY (
+    where python >nul 2>&1
+    if not errorlevel 1 (
+        python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
+        if not errorlevel 1 set "SYS_PY=python"
+    )
+)
+if not defined SYS_PY (
+    echo [TinyTufan] Python 3.10+ not found. Copy and paste this in PowerShell:
+    echo   winget install Python.Python.3.12
+    exit /b 1
 )
 
-echo [TinyTufan] Building portable TinyTufan.exe...
-".venv\Scripts\pyinstaller.exe" ^
+echo [1/3] Creating virtual environment (.venv)...
+%SYS_PY% -m venv "%VENV_DIR%"
+if errorlevel 1 (
+    echo [TinyTufan] Failed to create virtual environment.
+    exit /b 1
+)
+
+:check_deps
+echo [2/3] Ensuring build dependencies are installed...
+"%VENV_PY%" -c "import PySide6.QtWidgets, PySide6.QtNetwork, psutil, win32api, PyInstaller" >nul 2>&1
+if errorlevel 1 (
+    "%VENV_PY%" -m pip install --disable-pip-version-check -r requirements.txt pyinstaller==6.22.3
+    if errorlevel 1 (
+        echo [TinyTufan] Failed to install build dependencies.
+        exit /b 1
+    )
+    copy /y requirements.txt "%VENV_DIR%\.deps_installed" >nul
+)
+
+echo [3/3] Building portable dist\TinyTufan\TinyTufan.exe (~1 minute)...
+"%PYI_EXE%" ^
     --noconfirm ^
     --clean ^
     --windowed ^
@@ -24,6 +63,15 @@ echo [TinyTufan] Building portable TinyTufan.exe...
     --exclude-module PySide6.Qt3DCore ^
     --exclude-module PySide6.QtMultimedia ^
     main.py
+if errorlevel 1 (
+    echo [TinyTufan] PyInstaller build failed.
+    exit /b 1
+)
 
-echo [TinyTufan] Build output is in dist\TinyTufan\TinyTufan.exe
+if not exist "dist\TinyTufan\TinyTufan.exe" (
+    echo [TinyTufan] Expected output dist\TinyTufan\TinyTufan.exe was not created.
+    exit /b 1
+)
+
+echo [TinyTufan] Build succeeded: dist\TinyTufan\TinyTufan.exe
 exit /b 0

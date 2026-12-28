@@ -2,6 +2,20 @@
 
 All notable changes to TinyTufan are documented here.
 
+## [1.1.0] - 2026-12-29
+
+### Added
+- **P3-A:** Time-of-day greetings & startup animation cues (morning/afternoon/evening/night), optional festival greetings (New Year, Pohela Boishakh, editable Eid date), and 5 original procedural outfits (`Party Hat`, `Wizard Hat`, `Sunglasses`, `Red Bowtie`, `Winter Scarf`).
+- **P3-B:** Optional screen-edge climbing (`EdgeClimber`, off by default) with gentle tilt, top/bottom reversal, and safe detach on drag/Catch Me/monitor change.
+- **P3-C:** Optional second pet friend (72% scale, complementary skin, draggable, respects click-through, off by default) and check-only update notifier (off by default, never auto-installs; private repo support via optional DPAPI read-only GitHub token or public HTTPS `version.json`).
+- **P3-D:** Opt-in Gemini API AI Chat & Push-to-Talk voice commands (`gemini-helium` default, `store: false`, zero extra dependencies via stdlib `urllib` + Windows `winmm`, DPAPI-encrypted key, strict allow-listed pet commands, off by default).
+
+### Fixed
+- Switched runtime dependency from `PySide6==6.12.1` to `PySide6-Essentials==6.12.1` (~175 MB smaller fresh install — drops unused `WebEngine`/`PDF`/`Addons` wheels).
+- Hardened `run.bat`, `build.bat`, and `install.bat`: real Python 3.10+ detection (skips Store stub, prints `winget` command if missing), flat runtime-safe error checks in `build.bat` (fixes false exit-0 on failed PyInstaller build), `--debug` console flag in `run.bat`, and `--yes` flag in `install.bat`.
+- Added native Windows startup error dialog + `startup_error.log` fallback in `main.py` so `pythonw.exe` never fails silently.
+- Simplified `README.md` with clear copy-paste setup commands.
+
 ## [1.0.0] - 2026-12-28
 
 ### Added
