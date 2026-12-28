@@ -175,6 +175,7 @@ class SettingsWindow(QDialog):
         self._skin = QComboBox(tab)
         for skin_id, skin in SKINS.items():
             self._skin.addItem(skin.name, skin_id)
+        self._skin.addItem("Deshi Rooster (দেশি মোরগ)", "deshi_rooster")
         form.addRow("Skin:", self._skin)
 
         self._outfit = QComboBox(tab)

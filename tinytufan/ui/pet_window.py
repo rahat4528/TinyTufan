@@ -12,10 +12,15 @@ from PySide6.QtWidgets import QMenu, QWidget
 from tinytufan.pet.animation import CatAnimator
 from tinytufan.pet.cat_painter import CANVAS_HEIGHT, CANVAS_WIDTH, CatPainter
 from tinytufan.pet.moods import ALL_MOODS, Mood, MoodEngine
-from tinytufan.pet.physics import PetPhysics, ScreenRect
 from tinytufan.pet.outfits import OUTFITS
+from tinytufan.pet.physics import PetPhysics, ScreenRect
+from tinytufan.pet.rooster_animation import RoosterAnimator
+from tinytufan.pet.rooster_painter import RoosterPainter
 from tinytufan.pet.skins import SKINS
 from tinytufan.pet.states import PetState
+from tinytufan.voice.animal_audio import RoosterSoundManager
+
+ROOSTER_SKIN_ID = "deshi_rooster"
 
 
 def collect_screen_rects() -> list[ScreenRect]:
@@ -121,6 +126,12 @@ class PetWindow(QWidget):
         self._hop_target: tuple[float, float] | None = None
         self._skin = "ginger"
         self._outfit = "none"
+        self._rooster_animator = RoosterAnimator()
+        self._rooster_painter = RoosterPainter()
+        self._rooster_frame = self._rooster_animator.advance(0.05)
+        self._rooster_sounds = RoosterSoundManager()
+        self._rooster_crow_clip = None
+        self._rooster_crow_started = 0.0
 
         self._timer = QTimer(self)
         self._timer.setInterval(self.FRAME_INTERVAL_MS)
@@ -201,8 +212,29 @@ class PetWindow(QWidget):
 
     def set_skin(self, skin_id: str) -> None:
         self._skin = skin_id
+        if self._skin != ROOSTER_SKIN_ID:
+            self._rooster_sounds.stop()
+            self._rooster_crow_clip = None
         if self.isVisible():
             self.update()
+
+    def trigger_rooster_crow(self) -> bool:
+        """Start a beak-synced crow animation (plays real WAV only if present in rooster-sounds/)."""
+        if self._skin != ROOSTER_SKIN_ID:
+            return False
+        now = self._clock()
+        clip = None if self._dnd else self._rooster_sounds.pick_clip("crow", now)
+        if clip is not None:
+            dur, _env = self._rooster_sounds.get_envelope(clip)
+            self._rooster_crow_clip = clip
+            self._rooster_crow_started = now
+            self._rooster_sounds.play_async(clip, muted=self._muted)
+            self._rooster_animator.trigger_action("crow", duration=max(2.6, dur + 0.4))
+        else:
+            self._rooster_crow_clip = None
+            self._rooster_animator.set_crow_beak_envelope(None)
+            self._rooster_animator.trigger_action("crow", duration=3.2)
+        return True
 
     def set_outfit(self, outfit_id: str) -> None:
         self._outfit = outfit_id if outfit_id in OUTFITS else "none"
@@ -217,6 +249,7 @@ class PetWindow(QWidget):
 
     def set_reduced_motion(self, enabled: bool) -> None:
         self._animator.reduced_motion = bool(enabled)
+        self._rooster_animator.reduced_motion = bool(enabled)
         self._timer.setInterval(66 if enabled else self.FRAME_INTERVAL_MS)
 
     def _connect_screen_signals(self) -> None:
@@ -318,7 +351,17 @@ class PetWindow(QWidget):
             self._animator.trigger_squash(snap.impact_strength)
 
         rotation = snap.rotation_deg if abs(snap.rotation_deg) > 0.01 else self._climb_tilt_deg
-        self._frame = self._animator.advance(dt, rotation_deg=rotation)
+        if self._skin == ROOSTER_SKIN_ID:
+            if self._rooster_crow_clip is not None:
+                env_val = self._rooster_sounds.sample_beak_open(
+                    self._rooster_crow_clip, now - self._rooster_crow_started
+                )
+                self._rooster_animator.set_crow_beak_envelope(env_val)
+                if env_val is None:
+                    self._rooster_crow_clip = None
+            self._rooster_frame = self._rooster_animator.advance(dt)
+        else:
+            self._frame = self._animator.advance(dt, rotation_deg=rotation)
         target_pos = QPoint(int(round(snap.x)), int(round(snap.y)))
         if self.pos() != target_pos:
             self.move(target_pos)
@@ -393,14 +436,17 @@ class PetWindow(QWidget):
 
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt override)
         painter = QPainter(self)
-        self._painter.paint(
-            painter,
-            QRectF(self.rect()),
-            self._frame,
-            self._animator.mood,
-            skin_id=self._skin,
-            outfit_id=self._outfit,
-        )
+        if self._skin == ROOSTER_SKIN_ID:
+            self._rooster_painter.paint(painter, QRectF(self.rect()), self._rooster_frame)
+        else:
+            self._painter.paint(
+                painter,
+                QRectF(self.rect()),
+                self._frame,
+                self._animator.mood,
+                skin_id=self._skin,
+                outfit_id=self._outfit,
+            )
         painter.end()
 
     def build_context_menu(self) -> QMenu:
@@ -453,6 +499,16 @@ class PetWindow(QWidget):
             act.setChecked(self._skin == skin_id)
             act.triggered.connect(lambda _=False, s=skin_id: self.skin_selected.emit(s))
             skins_menu.addAction(act)
+        rooster_act = QAction(_t("Deshi Rooster (দেশি মোরগ)", "দেশি মোরগ"), skins_menu)
+        rooster_act.setCheckable(True)
+        rooster_act.setChecked(self._skin == ROOSTER_SKIN_ID)
+        rooster_act.triggered.connect(lambda _=False: self.skin_selected.emit(ROOSTER_SKIN_ID))
+        skins_menu.addAction(rooster_act)
+
+        if self._skin == ROOSTER_SKIN_ID:
+            crow_act = QAction(_t("Crow (Deshi Rooster)", "মোরগের ডাক"), play_menu)
+            crow_act.triggered.connect(lambda _=False: self.trigger_rooster_crow())
+            play_menu.addAction(crow_act)
 
         outfits_menu = play_menu.addMenu(_t("Outfits", "পোশাক"))
         for oid, olabel in OUTFITS.items():
