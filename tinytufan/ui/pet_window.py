@@ -87,7 +87,7 @@ class PetWindow(QWidget):
         self._last_tick = self._clock()
         self._frame = self._animator.current_frame()
 
-        self.setWindowTitle("TinyTufan")
+        self.setWindowTitle("Tufan")
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
@@ -638,7 +638,7 @@ class PetWindow(QWidget):
         hide_action.triggered.connect(self.hide_requested.emit)
         menu.addAction(hide_action)
 
-        quit_action = QAction(_t("Quit TinyTufan", "বন্ধ করো"), menu)
+        quit_action = QAction(_t("Quit Tufan", "বন্ধ করো"), menu)
         quit_action.triggered.connect(self.quit_requested.emit)
         menu.addAction(quit_action)
         return menu

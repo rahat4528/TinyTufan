@@ -35,7 +35,7 @@ class TodoDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self._storage = storage
-        self.setWindowTitle("TinyTufan To-Do List")
+        self.setWindowTitle("Tufan To-Do List")
         self.setMinimumWidth(360)
         self.setStyleSheet(dialog_stylesheet(dark_mode))
         font = choose_bilingual_font(10)

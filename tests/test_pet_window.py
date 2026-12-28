@@ -86,11 +86,11 @@ def test_tray_controller_has_show_and_quit_actions(qtbot) -> None:
 
     tray = TrayController()
     labels = [a.text() for a in tray.menu.actions() if not a.isSeparator()]
-    assert "Show Deshi Rooster" in labels
-    assert "Quit TinyTufan" in labels
+    assert "Show Tufan" in labels
+    assert "Quit Tufan" in labels
 
     with qtbot.waitSignal(tray.quit_requested, timeout=1000):
-        quit_action = next(a for a in tray.menu.actions() if a.text() == "Quit TinyTufan")
+        quit_action = next(a for a in tray.menu.actions() if a.text() == "Quit Tufan")
         quit_action.trigger()
 
 
@@ -130,7 +130,7 @@ def test_context_menu_contains_all_phase5_items(qtbot) -> None:
 
     menu = window.build_context_menu()
     top_labels = [a.text() for a in menu.actions() if not a.isSeparator()]
-    for top_req in ("Say sorry", "Play", "Productivity", "Settings", "Mute", "Hide", "Quit TinyTufan"):
+    for top_req in ("Say sorry", "Play", "Productivity", "Settings", "Mute", "Hide", "Quit Tufan"):
         assert top_req in top_labels
 
     def _walk(m):

@@ -77,7 +77,7 @@ class StudyLauncherDialog(QDialog):
             "Your tracked PDF window was closed. Pick a PDF file to reopen or attach to another PDF reader window "
             "(Study Mode stays active until you click Exit Study Mode)."
             if reattach_only_notice
-            else "Study Mode locks TinyTufan menus/games, keeps the Deshi rooster perched quietly with "
+            else "Study Mode locks Tufan menus/games, keeps Tufan perched quietly with "
             "water/eye/posture break reminders, and keeps your PDF reader focused. "
             "Regular multi-tab browser windows are blocked."
         )
@@ -222,7 +222,7 @@ class StudyBarWindow(QWidget):
         self._locked = True
         self._drag_offset: QPoint | None = None
 
-        self.setWindowTitle("TinyTufan Study Mode")
+        self.setWindowTitle("Tufan Study Mode")
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint

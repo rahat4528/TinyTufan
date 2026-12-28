@@ -64,7 +64,7 @@ class SettingsWindow(QDialog):
         self._storage = storage
         self._settings = settings
 
-        self.setWindowTitle("TinyTufan Settings")
+        self.setWindowTitle("Tufan Settings")
         self.setMinimumSize(480, 440)
         self.resize(520, 500)
         self.setStyleSheet(dialog_stylesheet(settings.dark_mode))
@@ -600,7 +600,7 @@ class SettingsWindow(QDialog):
 
     def _on_export_backup(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export TinyTufan Backup", "tinytufan_backup.json", "JSON Files (*.json)"
+            self, "Export Tufan Backup", "tufan_backup.json", "JSON Files (*.json)"
         )
         if not path:
             return
@@ -614,7 +614,7 @@ class SettingsWindow(QDialog):
 
     def _on_restore_backup(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "Restore TinyTufan Backup", "", "JSON Files (*.json)"
+            self, "Restore Tufan Backup", "", "JSON Files (*.json)"
         )
         if not path:
             return

@@ -46,10 +46,10 @@ class TrayController(QObject):
         super().__init__(parent)
         self._study_mode = False
         self._tray = QSystemTrayIcon(build_tray_icon(), self)
-        self._tray.setToolTip("TinyTufan")
+        self._tray.setToolTip("Tufan")
 
         self._menu = QMenu()
-        self._show_action = QAction("Show Deshi Rooster", self._menu)
+        self._show_action = QAction("Show Tufan", self._menu)
         self._show_action.triggered.connect(self.show_requested.emit)
         self._menu.addAction(self._show_action)
 
@@ -105,7 +105,7 @@ class TrayController(QObject):
 
         self._menu.addSeparator()
 
-        self._quit_action = QAction("Quit TinyTufan", self._menu)
+        self._quit_action = QAction("Quit Tufan", self._menu)
         self._quit_action.triggered.connect(self.quit_requested.emit)
         self._menu.addAction(self._quit_action)
 

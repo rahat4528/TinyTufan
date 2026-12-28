@@ -70,4 +70,4 @@ def test_tray_bring_back_and_first_run_guide(qtbot) -> None:
 
     dlg = FirstRunDialog()
     qtbot.addWidget(dlg)
-    assert "TinyTufan" in dlg.windowTitle()
+    assert "Tufan" in dlg.windowTitle()

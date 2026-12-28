@@ -13,7 +13,7 @@ class FirstRunDialog(QDialog):
 
     def __init__(self, parent: QWidget | None = None, dark_mode: bool = False) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Welcome to TinyTufan (দেশি মোরগ)!")
+        self.setWindowTitle("Welcome to Tufan!")
         self.setMinimumWidth(420)
         self.setStyleSheet(dialog_stylesheet(dark_mode))
         self.setFont(choose_bilingual_font(9))

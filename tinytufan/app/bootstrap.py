@@ -110,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     notice_bridge.crash_notice.connect(
         lambda summary, log_file: QMessageBox.critical(
             None,
-            "TinyTufan Error",
+            "Tufan Error",
             f"Something went wrong:\n{summary}\n\nDetails were logged to:\n{log_file}",
         )
     )
@@ -1124,11 +1124,11 @@ def main(argv: list[str] | None = None) -> int:
     def on_update_result(info: object, err: str, manual: bool) -> None:
         if err:
             if manual:
-                QMessageBox.information(window, "TinyTufan Updates", err)
+                QMessageBox.information(window, "Tufan Updates", err)
             return
         if isinstance(info, UpdateInfo):
             msg = (
-                f"TinyTufan v{info.latest_version} is available (you have v{info.current_version}).\n"
+                f"Tufan v{info.latest_version} is available (you have v{info.current_version}).\n"
                 "Updates are never installed automatically."
             )
             if manual:
@@ -1147,7 +1147,7 @@ def main(argv: list[str] | None = None) -> int:
                     8500,
                 )
         elif manual:
-            QMessageBox.information(window, "TinyTufan Updates", f"You're up to date (v{__version__}).")
+            QMessageBox.information(window, "Tufan Updates", f"You're up to date (v{__version__}).")
 
     notice_bridge.update_result.connect(on_update_result)
     notice_bridge.voice_notice.connect(

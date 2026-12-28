@@ -48,7 +48,7 @@ class FriendPetWindow(QWidget):
         self._drag_offset = QPoint(0, 0)
         self._click_through = False
 
-        self.setWindowTitle("Deshi Rooster Friend")
+        self.setWindowTitle("Tufan Friend")
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint

@@ -25,7 +25,7 @@ class SpeechBubble(QWidget):
 
     def __init__(self, parent: QWidget | None = None, font_size: int = 10) -> None:
         super().__init__(parent)
-        self.setWindowTitle("TinyTufan Speech")
+        self.setWindowTitle("Tufan Speech")
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
