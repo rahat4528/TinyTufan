@@ -56,7 +56,7 @@ from tinytufan.ui.deadlines_dialog import DeadlinesDialog
 from tinytufan.ui.first_run_dialog import FirstRunDialog
 from tinytufan.ui.friend_pet import FriendPetWindow
 from tinytufan.ui.game_panels import CatchMeDialog, GuessNumberDialog, RpsDialog
-from tinytufan.ui.pet_window import PetWindow, collect_screen_rects
+from tinytufan.ui.pet_window import ROOSTER_SKIN_ID, PetWindow, collect_screen_rects
 from tinytufan.ui.settings_window import SettingsWindow
 from tinytufan.ui.snooze_dialog import SnoozeDialog
 from tinytufan.ui.speech_bubble import SpeechBubble
@@ -181,10 +181,24 @@ def main(argv: list[str] | None = None) -> int:
     def dnd_now() -> bool:
         return is_dnd_active(settings)
 
-    def say(line: BilingualLine, blocked_terms: tuple[str, ...] = (), duration_ms: int = 5500) -> None:
+    def say(
+        line: BilingualLine,
+        blocked_terms: tuple[str, ...] = (),
+        duration_ms: int = 5500,
+        rooster_sound: str = "cluck",
+    ) -> None:
         if dnd_now():
             return
         bubble.show_message(select_display_text(line, settings.language), window.frameGeometry(), duration_ms)
+        if settings.skin == ROOSTER_SKIN_ID:
+            # Rooster mode: use real WAV recordings (crow/cluck/alarm) instead of TTS, keeping bubbles.
+            missing_msg = window.trigger_rooster_sound(rooster_sound)
+            if missing_msg:
+                QTimer.singleShot(
+                    200,
+                    lambda m=missing_msg: bubble.show_message(m, window.frameGeometry(), 7500),
+                )
+            return
         if settings.language in ("en", "both"):
             voice.speak(line.en, "en")
         if settings.language in ("bn", "both"):
@@ -802,7 +816,7 @@ def main(argv: list[str] | None = None) -> int:
             for dl, days_left in check_deadline_nudges(storage.list_deadlines(include_completed=False)):
                 storage.mark_deadline_nudged(dl.id, days_left)
                 if days_left == 0:
-                    say(BilingualLine(f"Deadline TODAY: {dl.title}!", f"আজকে ডেডলাইন: {dl.title}!"), duration_ms=7500)
+                    say(BilingualLine(f"Deadline TODAY: {dl.title}!", f"আজকে ডেডলাইন: {dl.title}!"), duration_ms=7500, rooster_sound="alarm")
                 else:
                     say(
                         BilingualLine(
@@ -810,6 +824,7 @@ def main(argv: list[str] | None = None) -> int:
                             f"কাউন্টডাউন: {dl.title} আর {days_left} দিন বাকি!",
                         ),
                         duration_ms=7000,
+                        rooster_sound="crow",
                     )
         for ev in events:
             if ev.kind == "wake":
@@ -827,7 +842,7 @@ def main(argv: list[str] | None = None) -> int:
                     stats_dlg.refresh()
                 mood_engine.set_focus_active(False)
                 mood_engine.trigger_happy()
-                say(pick_line(FOCUS_BREAK_LINES, rng))
+                say(pick_line(FOCUS_BREAK_LINES, rng), rooster_sound="crow")
             elif ev.kind == "break_done":
                 persist_focus_state()
                 window.set_focus_active(False)
@@ -847,9 +862,9 @@ def main(argv: list[str] | None = None) -> int:
                     )
                 )
             elif ev.kind == "battery_low":
-                say(pick_line(BATTERY_LOW_LINES, rng))
+                say(pick_line(BATTERY_LOW_LINES, rng), rooster_sound="alarm")
             elif ev.kind == "battery_full":
-                say(pick_line(BATTERY_FULL_LINES, rng))
+                say(pick_line(BATTERY_FULL_LINES, rng), rooster_sound="crow")
             elif ev.kind == "app_comment":
                 blocked = (ev.detail, ev.detail.removesuffix(".exe")) if ev.detail else ()
                 say(pick_app_comment(ev.detail, rng), blocked_terms=blocked)
@@ -928,7 +943,7 @@ def main(argv: list[str] | None = None) -> int:
     window.game_requested.connect(open_game)
     window.mood_selected.connect(on_mood_selected)
     window.pet_clicked.connect(on_pet_clicked)
-    window.tumble_upset_triggered.connect(lambda: (stop_catch(), persist_upset(True), say(pick_line(UPSET_LINES, rng))))
+    window.tumble_upset_triggered.connect(lambda: (stop_catch(), persist_upset(True), say(pick_line(UPSET_LINES, rng), rooster_sound="alarm")))
     window.apologized.connect(lambda: (persist_upset(False), say(pick_line(FORGIVEN_LINES, rng))))
     window.apology_dialog_requested.connect(open_apology_dialog)
 
@@ -1013,7 +1028,7 @@ def main(argv: list[str] | None = None) -> int:
                 window.animator.trigger_pet(1.8)
             elif cue == "drowsy":
                 mood_engine.force_mood(Mood.SLEEPY)
-            say(line)
+            say(line, rooster_sound="crow")
 
     QTimer.singleShot(600, announce_startup)
 
