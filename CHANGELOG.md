@@ -5,16 +5,16 @@ All notable changes to TinyTufan are documented here.
 ## [1.1.0] - 2026-12-29
 
 ### Added
-- **P3-A:** Time-of-day greetings & startup animation cues (morning/afternoon/evening/night), optional festival greetings (New Year, Pohela Boishakh, editable Eid date), and 5 original procedural outfits (`Party Hat`, `Wizard Hat`, `Sunglasses`, `Red Bowtie`, `Winter Scarf`).
-- **P3-B:** Optional screen-edge climbing (`EdgeClimber`, off by default) with gentle tilt, top/bottom reversal, and safe detach on drag/Catch Me/monitor change.
-- **P3-C:** Optional second pet friend (72% scale, complementary skin, draggable, respects click-through, off by default) and check-only update notifier (off by default, never auto-installs; private repo support via optional DPAPI read-only GitHub token or public HTTPS `version.json`).
-- **P3-D:** Opt-in Gemini API AI Chat & Push-to-Talk voice commands (`gemini-helium` default, `store: false`, zero extra dependencies via stdlib `urllib` + Windows `winmm`, DPAPI-encrypted key, strict allow-listed pet commands, off by default).
+- **Step 2 (Highest Priority):** Manual + scheduled **Do Not Disturb** (holds reminders and delivers them when quiet hours end), secret-free **Backup & Restore** (validates JSON, excludes API keys, auto-saves current data before restore), and **Exams & Deadlines** countdown with 7/3/1/0-day nudges.
+- **Step 3 (Polish):** Grouped right-click menu into **Play**, **Productivity**, and **Settings** while keeping **Say sorry**, **Mute**, **Hide**, and **Quit** at top level.
+- **Step 4 (Extras):** **Daily Summary** (focus time + completed tasks, configurable time & off switch), **Global Show/Hide Hotkey** via Windows `RegisterHotKey` (no keyboard hook), **Bubble Text Size** slider (`8–18 pt`), and unsigned-app SmartScreen notice in `install.bat`.
+- **P3-A–D:** Time-of-day greetings & festival reactions, 5 outfits, optional screen-edge climbing, toggleable second pet friend, check-only update notifier, and opt-in Gemini API AI Chat & Push-to-Talk (`gemini-helium`, `store: false`, DPAPI-encrypted key).
+- Real screenshots and animated GIF preview in `assets/` embedded in `README.md`.
 
 ### Fixed
+- Cut idle CPU nearly **3×** (`24.70%` → `8.90%` of one core) by switching to a 30 FPS standard timer, skipping repaints when hidden, and pausing `walk_timer` when walking/climbing are disabled.
 - Switched runtime dependency from `PySide6==6.12.1` to `PySide6-Essentials==6.12.1` (~175 MB smaller fresh install — drops unused `WebEngine`/`PDF`/`Addons` wheels).
-- Hardened `run.bat`, `build.bat`, and `install.bat`: real Python 3.10+ detection (skips Store stub, prints `winget` command if missing), flat runtime-safe error checks in `build.bat` (fixes false exit-0 on failed PyInstaller build), `--debug` console flag in `run.bat`, and `--yes` flag in `install.bat`.
-- Added native Windows startup error dialog + `startup_error.log` fallback in `main.py` so `pythonw.exe` never fails silently.
-- Simplified `README.md` with clear copy-paste setup commands.
+- Fixed `run.bat` `cmd.exe` syntax crash (unescaped parenthesis in `if` block), hardened `build.bat` error checks and `install.bat`, and added native Windows startup error dialog + `startup_error.log` fallback in `main.py`.
 
 ## [1.0.0] - 2026-12-28
 

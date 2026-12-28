@@ -2,6 +2,19 @@
 
 A playful, soft-3D-styled male desktop cat companion for Windows 10 and 11 that speaks English and Bangla.
 
+<p align="center">
+  <img src="assets/tufan_demo.gif" alt="TinyTufan animated preview" width="180" />
+  <img src="assets/tufan_bangla_bubble.png" alt="TinyTufan long Bangla speech bubble at 14pt" width="240" />
+</p>
+
+<p align="center">
+  <img src="assets/tufan_preview.png" alt="TinyTufan skins and moods" width="540" />
+</p>
+
+<p align="center">
+  <img src="assets/tufan_outfits.png" alt="TinyTufan outfits" width="640" />
+</p>
+
 See [BLUEPRINT.md](BLUEPRINT.md), [CHANGELOG.md](CHANGELOG.md), [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md), and [docs/LICENSES.md](docs/LICENSES.md).
 
 ## Quick Start (Choose One)
@@ -53,11 +66,19 @@ python -m venv .venv
 - **Games:** Rock Paper Scissors (with scores & reset), Guess My Number (1–100, hints, 7 tries), and 30-second cursor-dodging Catch Me!.
 - **Productivity & Alerts:**
   - One-time, daily, and weekly reminders, **snooze 5/10/30 min**, and missed reminders at startup.
+  - **Exams & Deadlines** countdown with automatic nudges **7, 3, and 1 days before** and **on the day**.
+  - **Do Not Disturb** manual switch + scheduled quiet hours (suppresses speech/popups and delivers held reminders afterwards).
+  - **Daily Summary** of today's focus time and completed tasks (configurable time + off switch).
   - To-do list (add/complete/delete/clear done) with gentle nudges and off switch.
   - Focus Timer (25/5 adjustable, persistent across restarts, quiet mode) + daily & weekly bar-chart statistics.
+  - **Backup & Restore** JSON export/import (strictly excludes API keys, validates schema, auto-saves current data before restore).
   - Coordinated health breaks: **water (60m)**, **eye (20m)**, **posture (45m)** — never pile up and wait during focus.
   - Battery alerts at **20%** (discharging) and **100%** (charging); handles PCs without a battery.
   - Category-based app comments (max every 10m, process-name ignore list, off switch).
+- **Menus, Shortcuts & Readability:**
+  - Clean grouped right-click menu: **Play**, **Productivity**, and **Settings**, with **Say sorry** (when upset), **Mute**, **Hide**, and **Quit** directly at top level.
+  - **Global show/hide shortcut** (`Ctrl+Alt+T` default, configurable) using Windows `RegisterHotKey` — **no keyboard hook**.
+  - **Bubble text size** slider (`8–18 pt`) with crisp Bangla rendering (`Nirmala UI`).
 - **Extras (all toggleable):**
   - **Size slider (60–180%)** & **Click-through mode** (always reversible from the tray icon).
   - **Feed treat** & **Pet Tufan** animations (no harsh penalties for being away).
@@ -81,6 +102,14 @@ All keys are encrypted per-user with Windows DPAPI in `%APPDATA%\TinyTufan\tinyt
 - No keylogging or screenshots. Only the active app's **process name** (and window geometry when window-top walking is enabled) is read locally.
 - Network calls happen only for features you enable: Bangla TTS (sanitized text only), opt-in AI chat/push-to-talk (`store=false`, explicit user message/clip only; temp audio deleted immediately), and opt-in check-only updates.
 - Logs: `%APPDATA%\TinyTufan\tinytufan.log` and `%APPDATA%\TinyTufan\startup_error.log`.
+
+## Clean-PC Installer Test Steps (Windows 10/11 without Python)
+
+1. Copy the unzipped portable build folder (containing `TinyTufan.exe`, `_internal\`, `install.bat`, and `uninstall.bat`) to a clean Windows PC without Python.
+2. Double-click **`install.bat`**. *(Because the app is unsigned, Windows SmartScreen may show a warning — click **More info → Run anyway**.)*
+3. Confirm Desktop and Start Menu shortcuts appear and launch **TinyTufan**.
+4. Right-click Tufan → verify **Play**, **Productivity**, **Settings**, **Mute**, **Hide**, and **Quit** work.
+5. Run `%LOCALAPPDATA%\TinyTufan\uninstall.bat`, answer `N` to keeping personal data, and verify `%APPDATA%\TinyTufan\tinytufan.db` is preserved.
 
 ## Troubleshooting
 
