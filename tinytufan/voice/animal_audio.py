@@ -13,6 +13,23 @@ import sys
 import wave
 from pathlib import Path
 
+from tinytufan.storage.database import default_data_dir
+
+
+def resolve_rooster_sounds_dir() -> Path:
+    """Locate rooster-sounds/ reliably from source, PyInstaller .exe, or %APPDATA%."""
+    appdata_dir = default_data_dir() / "rooster-sounds"
+    if appdata_dir.is_dir() and any(appdata_dir.glob("*.wav")):
+        return appdata_dir
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent / "rooster-sounds"
+        if exe_dir.is_dir():
+            return exe_dir
+    repo_dir = Path(__file__).resolve().parents[2] / "rooster-sounds"
+    if repo_dir.is_dir():
+        return repo_dir
+    return appdata_dir
+
 
 def compute_wav_envelope(wav_path: Path, buckets: int = 28) -> tuple[float, list[float]]:
     """Return (duration_seconds, normalized_rms_envelope[0..1]) for syncing beak movement."""
@@ -60,11 +77,23 @@ class RoosterSoundManager:
         sounds_dir: Path | str | None = None,
         rng: random.Random | None = None,
     ) -> None:
-        self._dir = Path(sounds_dir) if sounds_dir is not None else Path("rooster-sounds")
+        self._dir = Path(sounds_dir) if sounds_dir is not None else resolve_rooster_sounds_dir()
         self._rng = rng or random.Random()
         self._last_crow_time = -self.MIN_CROW_INTERVAL_S
         self._last_played: dict[str, Path] = {}
         self._envelopes: dict[Path, tuple[float, list[float]]] = {}
+        self._missing_notified: set[str] = set()
+
+    def missing_notice_once(self, kind: str) -> str | None:
+        """Return a one-time friendly notice listing exact missing WAV filenames, or None."""
+        k = kind.strip().lower()
+        if self.list_clips(k) or k in self._missing_notified:
+            return None
+        self._missing_notified.add(k)
+        return (
+            f"No real {k} WAV found. Add {k}_1.wav (e.g. crow_1..5.wav, cluck_1..2.wav, "
+            f"alarm_1..2.wav) to: {self._dir}"
+        )
 
     @property
     def sounds_dir(self) -> Path:

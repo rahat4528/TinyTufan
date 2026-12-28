@@ -40,12 +40,13 @@ class RoosterPainter:
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
-        # Normalize to logical 180 x 220 reference canvas
-        sx = rect.width() / 180.0
-        sy = rect.height() / 220.0
-        scale = min(sx, sy)
+        # Normalize to logical 180 x 220 reference canvas sized naturally slightly taller
+        # than the sitting cat (~1.12x) with feet planted squarely above taskbar foot padding.
+        sx = rect.width() / 172.0
+        sy = rect.height() / 228.0
+        scale = min(sx, sy) * 1.12
         tx = rect.left() + (rect.width() - 180.0 * scale) * 0.5
-        ty = rect.top() + (rect.height() - 220.0 * scale) * 0.5
+        ty = rect.top() + (rect.height() - 26.0) - 204.0 * scale
         painter.translate(tx, ty)
         painter.scale(scale, scale)
 

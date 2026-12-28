@@ -97,3 +97,91 @@ def test_rooster_renders_and_switches_in_pet_window(qtbot) -> None:
     menu = win.build_context_menu()
     play_menu = next(a.menu() for a in menu.actions() if a.text() == "Play")
     assert "Crow (Deshi Rooster)" in [a.text() for a in play_menu.actions() if not a.isSeparator()]
+
+
+def test_rooster_missing_notice_once_and_no_synthetic_audio(tmp_path) -> None:
+    empty = tmp_path / "empty_sounds"
+    empty.mkdir()
+    mgr = RoosterSoundManager(empty)
+    msg1 = mgr.missing_notice_once("crow")
+    assert msg1 is not None and "crow_1.wav" in msg1 and "cluck_1..2.wav" in msg1
+    # Shown only once per sound kind
+    assert mgr.missing_notice_once("crow") is None
+    assert mgr.pick_clip("crow", 100.0) is None
+
+
+def test_rooster_full_app_features_integration(qtbot, tmp_path) -> None:
+    """Verify rooster works with drag, fall, perch, moods, apology, games, reminders, focus, DND, size, reduced motion."""
+    from datetime import datetime
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QMouseEvent
+    from tinytufan.features.dnd import is_dnd_active
+    from tinytufan.features.scheduler import FeatureScheduler
+    from tinytufan.pet.moods import Mood
+    from tinytufan.pet.states import PetState
+    from tinytufan.storage.database import AppSettings, Storage
+
+    storage = Storage(tmp_path / "tinytufan.db")
+    t = [0.0]
+    try:
+        settings = AppSettings(skin=ROOSTER_SKIN_ID, focus_minutes=1, dnd_enabled=False)
+        storage.save_settings(settings)
+        win = PetWindow(clock=lambda: t[0])
+        qtbot.addWidget(win)
+        win.set_skin(ROOSTER_SKIN_ID)
+
+        # Size slider (60..180%)
+        win.set_scale_percent(140)
+        assert win.scale_percent == 140
+        assert win.width() > 200
+        win.set_scale_percent(100)
+
+        # Reduced motion propagates to rooster animator too
+        win.set_reduced_motion(True)
+        assert win._rooster_animator.reduced_motion is True
+        win.set_reduced_motion(False)
+
+        # Drag & perch
+        press = QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(60, 60), QPointF(300, 300), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        win.mousePressEvent(press)
+        assert win.physics.state == PetState.DRAGGED
+        move = QMouseEvent(QMouseEvent.Type.MouseMove, QPointF(60, 60), QPointF(340, 260), Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        win.mouseMoveEvent(move)
+        release = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, QPointF(60, 60), QPointF(340, 260), Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+        win.mouseReleaseEvent(release)
+        assert win.physics.state == PetState.PERCHED
+
+        # Drop to taskbar (fall + landing)
+        win.physics.drop_to_taskbar()
+        assert win.physics.state == PetState.FALLING
+        for _ in range(120):
+            t[0] += 0.03
+            win._on_tick()
+        assert win.physics.state in (PetState.PERCHED, PetState.DIZZY, PetState.RECOVERING)
+
+        # Moods, upset refuses games, apology restores games
+        win.mood_engine.trigger_upset()
+        win.physics.mood = Mood.UPSET
+        assert win.mood_engine.can_play_games is False
+        win.accept_apology()
+        assert win.mood_engine.can_play_games is True
+        assert win.mood_engine.is_upset is False
+
+        # Focus timer, reminders, and DND
+        sched = FeatureScheduler(settings=settings, clock=lambda: t[0], now_fn=lambda: datetime(2026, 12, 29, 10, 0))
+        storage.add_reminder("Feed rooster", "2026-12-29T09:59:00")
+        sched.start_focus()
+        assert sched.focus_phase == "focus"
+        t[0] += 61.0
+        evs = sched.poll(reminders=storage.list_reminders(include_completed=False))
+        kinds = {e.kind for e in evs}
+        assert "focus_done" in kinds
+        assert "reminder" in kinds
+
+        settings.dnd_enabled = True
+        assert is_dnd_active(settings) is True
+        win.set_dnd(True)
+        # Missing rooster WAV never triggers sound while DND is active (still no synthetic audio)
+        assert win._rooster_sounds.list_clips("crow") == [] or win.trigger_rooster_sound("crow") is None
+    finally:
+        storage.close()

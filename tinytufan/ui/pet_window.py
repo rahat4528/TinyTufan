@@ -220,21 +220,39 @@ class PetWindow(QWidget):
 
     def trigger_rooster_crow(self) -> bool:
         """Start a beak-synced crow animation (plays real WAV only if present in rooster-sounds/)."""
+        return self.trigger_rooster_sound("crow") is not None or self._skin == ROOSTER_SKIN_ID
+
+    def trigger_rooster_sound(self, kind: str) -> str | None:
+        """Play a real rooster WAV ('crow', 'cluck', or 'alarm') and animate if applicable.
+
+        Returns a one-time missing-files notice string if no real recording exists, else None.
+        Never generates synthetic audio.
+        """
         if self._skin != ROOSTER_SKIN_ID:
-            return False
+            return None
+        k = kind.strip().lower()
+        if k not in ("crow", "cluck", "alarm"):
+            k = "cluck"
         now = self._clock()
-        clip = None if self._dnd else self._rooster_sounds.pick_clip("crow", now)
+        clip = None if self._dnd else self._rooster_sounds.pick_clip(k, now)
         if clip is not None:
             dur, _env = self._rooster_sounds.get_envelope(clip)
-            self._rooster_crow_clip = clip
-            self._rooster_crow_started = now
             self._rooster_sounds.play_async(clip, muted=self._muted)
-            self._rooster_animator.trigger_action("crow", duration=max(2.6, dur + 0.4))
-        else:
+            if k == "crow":
+                self._rooster_crow_clip = clip
+                self._rooster_crow_started = now
+                self._rooster_animator.trigger_action("crow", duration=max(2.6, dur + 0.4))
+            elif k == "alarm":
+                self._rooster_animator.trigger_action("react", duration=max(1.8, dur + 0.2))
+            return None
+
+        if k == "crow":
             self._rooster_crow_clip = None
             self._rooster_animator.set_crow_beak_envelope(None)
             self._rooster_animator.trigger_action("crow", duration=3.2)
-        return True
+        elif k == "alarm":
+            self._rooster_animator.trigger_action("react", duration=2.0)
+        return self._rooster_sounds.missing_notice_once(k)
 
     def set_outfit(self, outfit_id: str) -> None:
         self._outfit = outfit_id if outfit_id in OUTFITS else "none"
