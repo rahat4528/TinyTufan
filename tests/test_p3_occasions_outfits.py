@@ -55,9 +55,15 @@ def test_settings_festival_persistence_and_five_clean_tabs(qtbot, tmp_path) -> N
         assert loaded.eid_date == "2027-03-10"
         assert loaded.skin == "deshi_rooster"
 
+        from PySide6.QtWidgets import QScrollArea
+
         dlg = SettingsWindow(storage, loaded)
         qtbot.addWidget(dlg)
         assert dlg._tabs.count() == 5
+        labels = [dlg._tabs.tabText(i).replace("&&", "&") for i in range(5)]
+        assert labels == ["General", "Sound", "Focus & Alerts", "Reminders", "Extras & Backup"]
+        for i in range(5):
+            assert isinstance(dlg._tabs.widget(i), QScrollArea), f"Tab {i} ({labels[i]}) is not scrollable!"
         assert dlg._festivals.isChecked() is False
         assert dlg._eid_date.text() == "2027-03-10"
         collected = dlg._collect_settings()

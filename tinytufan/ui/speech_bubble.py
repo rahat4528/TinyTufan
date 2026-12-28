@@ -36,6 +36,7 @@ class SpeechBubble(QWidget):
 
         self._font_size = max(8, min(18, int(font_size)))
         self._label = QLabel(self)
+        self._label.setTextFormat(Qt.TextFormat.PlainText)
         self._label.setWordWrap(True)
         self._label.setFont(choose_bilingual_font(self._font_size))
         self._label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)

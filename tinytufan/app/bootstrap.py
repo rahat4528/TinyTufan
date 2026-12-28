@@ -126,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     window = PetWindow(mood_engine=mood_engine)
     window.set_language(settings.language)
     window.set_muted(settings.voice_muted)
+    window.set_volume(settings.voice_volume)
     window.set_dnd(settings.dnd_enabled)
     window.set_reduced_motion(settings.reduced_motion)
     window.set_scale_percent(settings.pet_scale)
@@ -189,16 +190,17 @@ def main(argv: list[str] | None = None) -> int:
     ) -> None:
         if dnd_now():
             return
-        bubble.show_message(select_display_text(line, settings.language), window.frameGeometry(), duration_ms)
+        display_text = select_display_text(line, settings.language)
         if settings.skin == ROOSTER_SKIN_ID:
             # Rooster mode: use real WAV recordings (crow/cluck/alarm) instead of TTS, keeping bubbles.
             missing_msg = window.trigger_rooster_sound(rooster_sound)
             if missing_msg:
-                QTimer.singleShot(
-                    200,
-                    lambda m=missing_msg: bubble.show_message(m, window.frameGeometry(), 7500),
-                )
+                # Append softly instead of clobbering the main message bubble.
+                display_text = f"{display_text}\n({missing_msg})"
+                duration_ms = max(duration_ms, 7000)
+            bubble.show_message(display_text, window.frameGeometry(), duration_ms)
             return
+        bubble.show_message(display_text, window.frameGeometry(), duration_ms)
         if settings.language in ("en", "both"):
             voice.speak(line.en, "en")
         if settings.language in ("bn", "both"):
@@ -541,9 +543,8 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         def on_reply(text: str, action: str) -> None:
-            bubble.show_message(text, window.frameGeometry(), 6500)
-            lang = "bn" if any("\u0980" <= ch <= "\u09ff" for ch in text) else "en"
-            voice.speak(text, lang)
+            # Respect Do Not Disturb and rooster audio routing cleanly.
+            say(BilingualLine(text, text), duration_ms=6500, rooster_sound="cluck")
             execute_ai_action(action)
 
         dlg.reply_received.connect(on_reply)
@@ -683,6 +684,7 @@ def main(argv: list[str] | None = None) -> int:
             storage.save_settings(settings)
             window.set_language(updated.language)
             window.set_muted(updated.voice_muted)
+            window.set_volume(updated.voice_volume)
             window.set_dnd(updated.dnd_enabled)
             window.set_reduced_motion(updated.reduced_motion)
             tray.set_dnd(updated.dnd_enabled)

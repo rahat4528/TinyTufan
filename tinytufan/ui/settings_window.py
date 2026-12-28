@@ -75,7 +75,7 @@ class SettingsWindow(QDialog):
         tabs.addTab(_scrollable(self._build_general_tab()), "General")
         tabs.addTab(_scrollable(self._build_sound_tab()), "Sound")
         tabs.addTab(_scrollable(self._build_timers_tab()), "Focus && Alerts")
-        tabs.addTab(self._build_reminders_tab(), "Reminders")
+        tabs.addTab(_scrollable(self._build_reminders_tab()), "Reminders")
         tabs.addTab(_scrollable(self._build_extras_tab()), "Extras && Backup")
 
         save_btn = QPushButton("Save", self)

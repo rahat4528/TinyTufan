@@ -10,10 +10,12 @@ import array
 import math
 import random
 import sys
+import tempfile
 import wave
 from pathlib import Path
 
 from tinytufan.storage.database import default_data_dir
+from tinytufan.voice.engine import scale_pcm_wav_volume
 
 
 def resolve_rooster_sounds_dir() -> Path:
@@ -139,15 +141,25 @@ class RoosterSoundManager:
         idx = min(len(env) - 1, max(0, int((elapsed_s / duration) * len(env))))
         return env[idx]
 
-    def play_async(self, wav_path: Path, muted: bool = False) -> bool:
-        """Play a real WAV clip asynchronously on Windows (respects mute)."""
-        if muted or sys.platform != "win32" or not wav_path.is_file():
+    def play_async(self, wav_path: Path, muted: bool = False, volume: int = 90) -> bool:
+        """Play a real WAV clip asynchronously on Windows (respects mute and volume 0..100)."""
+        vol = max(0, min(100, int(volume)))
+        if muted or vol <= 0 or sys.platform != "win32" or not wav_path.is_file():
             return False
+        play_path = wav_path
+        if vol < 100:
+            try:
+                scaled = scale_pcm_wav_volume(wav_path.read_bytes(), vol)
+                tmp_path = Path(tempfile.gettempdir()) / "tinytufan_rooster_play.wav"
+                tmp_path.write_bytes(scaled)
+                play_path = tmp_path
+            except Exception:
+                play_path = wav_path
         try:
             import winsound
 
             winsound.PlaySound(
-                str(wav_path),
+                str(play_path),
                 winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
             )
             return True

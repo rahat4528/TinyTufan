@@ -33,7 +33,7 @@ flowchart LR
 | Folder | What lives here |
 |---|---|
 | `tinytufan/app/` | Startup (`bootstrap.py`), logging & crash hooks, single-instance guard, autostart, global hotkey, check-only updater |
-| `tinytufan/pet/` | Cat drawing (`cat_painter.py`), animation, physics, moods, dialogue lines, skins, outfits, festivals, edge climbing |
+| `tinytufan/pet/` | Bangladeshi Deshi rooster drawing (`rooster_painter.py`), animation (`rooster_animation.py`), physics, moods, dialogue lines, festivals, edge climbing |
 | `tinytufan/ui/` | Pet window, companion friend pet, speech bubble, tray icon, Settings, First-Run Guide, games, To-Do, Deadlines, Stats, AI Chat |
 | `tinytufan/features/` | Scheduler, Do Not Disturb, Deadlines countdown, Daily Summary, optional Gemini AI chat client |
 | `tinytufan/monitors/` | Battery & active process name (`system.py`), geometry-only window tops (`window_tops.py`) |

@@ -112,6 +112,7 @@ class PetWindow(QWidget):
         self._focus_active = False
         self._language = "both"
         self._muted = False
+        self._volume = 90
         self._dnd = False
         self._scale_percent = 100
         self._click_through = False
@@ -231,7 +232,7 @@ class PetWindow(QWidget):
         clip = None if self._dnd else self._rooster_sounds.pick_clip(k, now)
         if clip is not None:
             dur, _env = self._rooster_sounds.get_envelope(clip)
-            self._rooster_sounds.play_async(clip, muted=self._muted)
+            self._rooster_sounds.play_async(clip, muted=self._muted, volume=self._volume)
             if k == "crow":
                 self._rooster_crow_clip = clip
                 self._rooster_crow_started = now
@@ -254,6 +255,11 @@ class PetWindow(QWidget):
 
     def set_muted(self, muted: bool) -> None:
         self._muted = bool(muted)
+        if self._muted:
+            self._rooster_sounds.stop()
+
+    def set_volume(self, volume: int) -> None:
+        self._volume = max(0, min(100, int(volume)))
 
     def set_dnd(self, enabled: bool) -> None:
         self._dnd = bool(enabled)

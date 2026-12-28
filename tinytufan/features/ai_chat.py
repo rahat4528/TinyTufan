@@ -66,7 +66,7 @@ def build_system_instruction(language: str = "both") -> str:
         lang_rule = "Reply in the same language the user uses (English or Bangla)."
     actions = ", ".join(sorted(ALLOWED_ACTIONS))
     return (
-        "You are Tufan, a cute, playful male desktop pet cat with a warm, manly voice. "
+        "You are a friendly Bangladeshi Deshi rooster (দেশি মোরগ) desktop companion. "
         "Keep every reply short (1 to 2 sentences, plain text, no markdown). "
         f"{lang_rule} "
         "If the user explicitly asks you to perform a pet command, append exactly one tag "
