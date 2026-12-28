@@ -249,9 +249,8 @@ class PetWindow(QWidget):
         return self._rooster_sounds.missing_notice_once(k)
 
     def set_outfit(self, outfit_id: str) -> None:
-        self._outfit = outfit_id if outfit_id in OUTFITS else "none"
-        if self.isVisible():
-            self.update()
+        # Outfits were removed with the cartoon cat; keep safe no-op for legacy callers/settings.
+        self._outfit = "none"
 
     def set_muted(self, muted: bool) -> None:
         self._muted = bool(muted)
