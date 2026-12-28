@@ -9,7 +9,6 @@ from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QGuiApplication, QPainter
 from PySide6.QtWidgets import QMenu, QWidget
 
-from tinytufan.pet.animation import CatAnimator
 from tinytufan.pet.moods import ALL_MOODS, Mood, MoodEngine
 from tinytufan.pet.physics import PetPhysics, ScreenRect
 from tinytufan.pet.rooster_animation import RoosterAnimator
@@ -70,7 +69,7 @@ class PetWindow(QWidget):
 
     def __init__(
         self,
-        animator: CatAnimator | None = None,
+        animator: RoosterAnimator | None = None,
         painter: RoosterPainter | None = None,
         physics: PetPhysics | None = None,
         mood_engine: MoodEngine | None = None,
@@ -78,7 +77,7 @@ class PetWindow(QWidget):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._animator = animator or CatAnimator()
+        self._animator = animator or RoosterAnimator()
         self._painter = painter or RoosterPainter()
         self._clock = clock or time.monotonic
         self._mood_engine = mood_engine or MoodEngine(clock=self._clock)
@@ -123,9 +122,6 @@ class PetWindow(QWidget):
         self._hop_target: tuple[float, float] | None = None
         self._skin = ROOSTER_SKIN_ID
         self._outfit = "none"
-        self._rooster_animator = RoosterAnimator()
-        self._rooster_painter = self._painter
-        self._rooster_frame = self._rooster_animator.advance(0.05)
         self._rooster_sounds = RoosterSoundManager()
         self._rooster_crow_clip = None
         self._rooster_crow_started = 0.0
@@ -138,7 +134,11 @@ class PetWindow(QWidget):
         self.place_default()
 
     @property
-    def animator(self) -> CatAnimator:
+    def animator(self) -> RoosterAnimator:
+        return self._animator
+
+    @property
+    def _rooster_animator(self) -> RoosterAnimator:
         return self._animator
 
     @property
@@ -235,17 +235,17 @@ class PetWindow(QWidget):
             if k == "crow":
                 self._rooster_crow_clip = clip
                 self._rooster_crow_started = now
-                self._rooster_animator.trigger_action("crow", duration=max(2.6, dur + 0.4))
+                self._animator.trigger_action("crow", duration=max(2.6, dur + 0.4))
             elif k == "alarm":
-                self._rooster_animator.trigger_action("react", duration=max(1.8, dur + 0.2))
+                self._animator.trigger_action("react", duration=max(1.8, dur + 0.2))
             return None
 
         if k == "crow":
             self._rooster_crow_clip = None
-            self._rooster_animator.set_crow_beak_envelope(None)
-            self._rooster_animator.trigger_action("crow", duration=3.2)
+            self._animator.set_crow_beak_envelope(None)
+            self._animator.trigger_action("crow", duration=3.2)
         elif k == "alarm":
-            self._rooster_animator.trigger_action("react", duration=2.0)
+            self._animator.trigger_action("react", duration=2.0)
         return self._rooster_sounds.missing_notice_once(k)
 
     def set_muted(self, muted: bool) -> None:
@@ -261,7 +261,6 @@ class PetWindow(QWidget):
 
     def set_reduced_motion(self, enabled: bool) -> None:
         self._animator.reduced_motion = bool(enabled)
-        self._rooster_animator.reduced_motion = bool(enabled)
         self._timer.setInterval(66 if enabled else self.FRAME_INTERVAL_MS)
 
     def _connect_screen_signals(self) -> None:
@@ -363,17 +362,14 @@ class PetWindow(QWidget):
             self._animator.trigger_squash(snap.impact_strength)
 
         rotation = snap.rotation_deg if abs(snap.rotation_deg) > 0.01 else self._climb_tilt_deg
-        if self._skin == ROOSTER_SKIN_ID:
-            if self._rooster_crow_clip is not None:
-                env_val = self._rooster_sounds.sample_beak_open(
-                    self._rooster_crow_clip, now - self._rooster_crow_started
-                )
-                self._rooster_animator.set_crow_beak_envelope(env_val)
-                if env_val is None:
-                    self._rooster_crow_clip = None
-            self._rooster_frame = self._rooster_animator.advance(dt)
-        else:
-            self._frame = self._animator.advance(dt, rotation_deg=rotation)
+        if self._rooster_crow_clip is not None:
+            env_val = self._rooster_sounds.sample_beak_open(
+                self._rooster_crow_clip, now - self._rooster_crow_started
+            )
+            self._animator.set_crow_beak_envelope(env_val)
+            if env_val is None:
+                self._rooster_crow_clip = None
+        self._frame = self._animator.advance(dt, rotation_deg=rotation)
         target_pos = QPoint(int(round(snap.x)), int(round(snap.y)))
         if self.pos() != target_pos:
             self.move(target_pos)
@@ -448,7 +444,7 @@ class PetWindow(QWidget):
 
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt override)
         painter = QPainter(self)
-        self._rooster_painter.paint(painter, QRectF(self.rect()), self._rooster_frame)
+        self._painter.paint(painter, QRectF(self.rect()), self._frame)
         painter.end()
 
     def build_context_menu(self) -> QMenu:
@@ -579,7 +575,7 @@ class PetWindow(QWidget):
         climb_action.toggled.connect(self.edge_climb_toggled.emit)
         settings_menu.addAction(climb_action)
 
-        friend_action = QAction(_t("Second pet friend", "ছোট্ট বন্ধু বিড়াল"), settings_menu)
+        friend_action = QAction(_t("Second pet friend", "ছোট্ট মোরগ বন্ধু"), settings_menu)
         friend_action.setCheckable(True)
         friend_action.setChecked(self._second_pet)
         friend_action.toggled.connect(self.second_pet_toggled.emit)

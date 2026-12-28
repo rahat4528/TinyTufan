@@ -28,6 +28,7 @@ from PySide6.QtGui import (
     QRadialGradient,
 )
 
+from tinytufan.pet.moods import Mood
 from tinytufan.pet.rooster_animation import RoosterFrame
 from tinytufan.storage.database import default_data_dir
 
@@ -88,8 +89,8 @@ class RoosterPainter:
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
-        # Normalize to logical 180 x 220 reference canvas sized naturally slightly taller
-        # than the sitting cat (~1.12x) with feet planted squarely above taskbar foot padding.
+        # Normalize to logical 180 x 220 reference canvas sized cleanly to ~1.12x scale
+        # with feet planted squarely above taskbar foot padding.
         sx = rect.width() / 172.0
         sy = rect.height() / 228.0
         scale = min(sx, sy) * 1.12
@@ -101,14 +102,25 @@ class RoosterPainter:
         cx = 92.0 + frame.body_offset_x
         ground_y = 204.0
 
-        # Ground contact shadow (aligned strictly under planted feet)
-        shadow_grad = QRadialGradient(cx, ground_y + 1.0, 40.0)
-        shadow_grad.setColorAt(0.0, QColor(42, 26, 14, 95))
-        shadow_grad.setColorAt(0.6, QColor(42, 26, 14, 38))
-        shadow_grad.setColorAt(1.0, QColor(42, 26, 14, 0))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(shadow_grad))
-        painter.drawEllipse(QRectF(cx - 42.0, ground_y - 7.0, 84.0, 14.0))
+        # Ground contact shadow (fades cleanly when held or airborne)
+        air_fade = max(0.0, 1.0 - max(frame.held_amount, frame.fall_amount))
+        if air_fade > 0.02:
+            shadow_grad = QRadialGradient(cx, ground_y + 1.0, 40.0)
+            shadow_grad.setColorAt(0.0, QColor(42, 26, 14, int(95 * air_fade)))
+            shadow_grad.setColorAt(0.6, QColor(42, 26, 14, int(38 * air_fade)))
+            shadow_grad.setColorAt(1.0, QColor(42, 26, 14, 0))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QBrush(shadow_grad))
+            painter.drawEllipse(QRectF(cx - 42.0, ground_y - 7.0, 84.0, 14.0))
+
+        # Apply landing squash around feet + whole-body tumble/climb rotation around torso
+        painter.translate(cx, ground_y)
+        painter.scale(frame.squash_x, frame.squash_y)
+        painter.translate(-cx, -ground_y)
+        if abs(frame.rotation_deg) > 0.05:
+            painter.translate(cx, ground_y - 68.0)
+            painter.rotate(frame.rotation_deg)
+            painter.translate(-cx, -(ground_y - 68.0))
 
         # Horizontal flip when facing left
         if frame.facing < 0:
@@ -159,6 +171,9 @@ class RoosterPainter:
             swing=frame.leg_right_swing,
             back=False,
         )
+
+        # 7. Mood and interaction visual cues (stars, hearts, grain, Zzz)
+        self._draw_mood_accents(painter, cx, hip_y, ground_y, frame)
 
         painter.restore()
 
@@ -492,7 +507,7 @@ class RoosterPainter:
         painter.drawPath(lower)
         painter.restore()
 
-        # Bright amber eye with blink lid
+        # Bright amber eye with blink / sleepy lid / upset brow
         if frame.blink > 0.65:
             painter.setPen(QPen(QColor("#3E1A14"), 1.6))
             painter.drawLine(QPointF(0.0, -3.0), QPointF(6.5, -3.0))
@@ -502,8 +517,83 @@ class RoosterPainter:
             painter.drawEllipse(QRectF(0.0, -5.8, 6.4, 6.2))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor("#1A130F"))
-            painter.drawEllipse(QRectF(2.1, -4.2, 2.8, 3.0))
-            painter.setBrush(QColor("#FFFFFF"))
-            painter.drawEllipse(QRectF(3.3, -4.6, 1.3, 1.3))
+            if frame.dizzy_amount > 0.25:
+                off = math.sin(frame.dizzy_phase) * 1.1
+                painter.drawEllipse(QRectF(2.1 + off, -4.2, 2.4, 2.4))
+            else:
+                painter.drawEllipse(QRectF(2.1, -4.2, 2.8, 3.0))
+                painter.setBrush(QColor("#FFFFFF"))
+                painter.drawEllipse(QRectF(3.3, -4.6, 1.3, 1.3))
+            if frame.mood == Mood.SLEEPY or frame.blink > 0.35:
+                painter.setPen(QPen(QColor("#5C1C14"), 1.3))
+                painter.drawLine(QPointF(-0.4, -3.6), QPointF(6.6, -3.1))
+
+        if frame.mood == Mood.UPSET:
+            painter.setPen(QPen(QColor("#4A100C"), 1.7))
+            painter.drawLine(QPointF(-0.5, -7.2), QPointF(6.5, -5.0))
 
         painter.restore()
+
+    def _draw_mood_accents(
+        self,
+        painter: QPainter,
+        cx: float,
+        hip_y: float,
+        ground_y: float,
+        frame: RoosterFrame,
+    ) -> None:
+        # Spinning dizzy stars above head
+        if frame.dizzy_amount > 0.08:
+            painter.save()
+            painter.setOpacity(min(1.0, frame.dizzy_amount))
+            for k in range(3):
+                ang = frame.dizzy_phase + k * (2.0 * math.pi / 3.0)
+                sx = cx + 28.0 + math.cos(ang) * 16.0
+                sy = hip_y - 96.0 + math.sin(ang) * 5.0
+                painter.setPen(QPen(QColor("#B8472E"), 0.8))
+                painter.setBrush(QColor("#FFD05B"))
+                painter.drawEllipse(QRectF(sx - 3.0, sy - 3.0, 6.0, 6.0))
+            painter.restore()
+
+        # Cheerful floating coral hearts while being petted
+        if frame.pet_amount > 0.05:
+            painter.save()
+            painter.setOpacity(min(1.0, frame.pet_amount))
+            for k in range(2):
+                prog = (frame.mood_phase * 0.45 + k * 0.45) % 1.0
+                hx = cx + 10.0 + k * 14.0
+                hy = hip_y - 68.0 - prog * 26.0
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor("#E85D4A"))
+                painter.drawEllipse(QRectF(hx - 4.0, hy - 3.0, 4.5, 4.5))
+                painter.drawEllipse(QRectF(hx - 0.5, hy - 3.0, 4.5, 4.5))
+                tri = QPainterPath()
+                tri.moveTo(hx - 4.0, hy)
+                tri.lineTo(hx + 4.0, hy)
+                tri.lineTo(hx, hy + 5.2)
+                tri.closeSubpath()
+                painter.drawPath(tri)
+            painter.restore()
+
+        # Golden grain seeds on ground during feeding
+        if frame.feed_amount > 0.05:
+            painter.save()
+            painter.setOpacity(min(1.0, frame.feed_amount))
+            painter.setPen(QPen(QColor("#8C5A14"), 0.7))
+            painter.setBrush(QColor("#F4C44E"))
+            for gx, gy in ((cx + 42.0, ground_y - 2.0), (cx + 49.0, ground_y - 0.5), (cx + 55.0, ground_y - 2.5)):
+                painter.drawEllipse(QRectF(gx, gy, 4.2, 2.8))
+            painter.restore()
+
+        # Subtle floating Z for sleepy mood
+        if frame.mood == Mood.SLEEPY:
+            painter.save()
+            drift = (frame.mood_phase * 0.3) % 1.0
+            painter.setOpacity(max(0.2, 1.0 - drift))
+            painter.setPen(QPen(QColor("#1F7A70"), 1.6))
+            zx = cx + 38.0 + drift * 8.0
+            zy = hip_y - 82.0 - drift * 14.0
+            painter.drawLine(QPointF(zx, zy), QPointF(zx + 6.0, zy))
+            painter.drawLine(QPointF(zx + 6.0, zy), QPointF(zx, zy + 7.0))
+            painter.drawLine(QPointF(zx, zy + 7.0), QPointF(zx + 6.0, zy + 7.0))
+            painter.restore()

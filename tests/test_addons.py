@@ -1,6 +1,6 @@
 """Tests for add-on items: damaged-settings repair, reset keeping data, tray reset, guide, reduced motion."""
 
-from tinytufan.pet.animation import CatAnimator
+from tinytufan.pet.rooster_animation import RoosterAnimator
 from tinytufan.storage.database import AppSettings, Storage
 from tinytufan.ui.first_run_dialog import FirstRunDialog
 from tinytufan.ui.pet_window import PetWindow
@@ -43,13 +43,13 @@ def test_damaged_settings_repaired_without_losing_data(tmp_path) -> None:
 
 
 def test_reduced_motion_calms_animation(qtbot) -> None:
-    normal = CatAnimator()
-    calm = CatAnimator(reduced_motion=True)
+    normal = RoosterAnimator()
+    calm = RoosterAnimator(reduced_motion=True)
     for _ in range(10):
         fn = normal.advance(0.1)
         fc = calm.advance(0.1)
-    assert abs(fc.breath_offset) < abs(fn.breath_offset)
-    assert abs(fc.tail_angle) < abs(fn.tail_angle)
+    assert abs(fc.breath) < abs(fn.breath)
+    assert abs(fc.tail_sway) < abs(fn.tail_sway)
     calm.trigger_squash(1.0)
     assert calm.advance(0.016).squash_x <= 1.05
 
