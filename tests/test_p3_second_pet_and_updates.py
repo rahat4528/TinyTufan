@@ -119,6 +119,7 @@ def test_second_pet_companion_and_menu_toggle(qtbot) -> None:
     qtbot.addWidget(win)
     win.set_second_pet(True)
     menu = win.build_context_menu()
-    acts = [a for a in menu.actions() if a.text() == "Second pet friend"]
+    settings_menu = next(a.menu() for a in menu.actions() if a.text() == "Settings")
+    acts = [a for a in settings_menu.actions() if a.text() == "Second pet friend"]
     assert len(acts) == 1
     assert acts[0].isChecked() is True

@@ -354,6 +354,13 @@ def main(argv: list[str] | None = None) -> int:
     walk_timer.setInterval(50)
     walk_timer.timeout.connect(walk_tick)
 
+    def sync_walk_timer() -> None:
+        if settings.window_walking_enabled or settings.edge_climb_enabled:
+            if not walk_timer.isActive():
+                walk_timer.start()
+        elif walk_timer.isActive():
+            walk_timer.stop()
+
     def _raise_if_open(key: str) -> bool:
         existing = open_dialogs.get(key)
         if existing is not None and existing.isVisible():
@@ -557,6 +564,7 @@ def main(argv: list[str] | None = None) -> int:
         window.set_window_walking(settings.window_walking_enabled)
         if not settings.window_walking_enabled:
             walker.detach()
+        sync_walk_timer()
 
     def set_edge_climb(enabled: bool) -> None:
         settings.edge_climb_enabled = bool(enabled)
@@ -565,6 +573,7 @@ def main(argv: list[str] | None = None) -> int:
         if not settings.edge_climb_enabled:
             climber.detach()
             window.set_climb_tilt(0.0)
+        sync_walk_timer()
 
     def set_second_pet(enabled: bool) -> None:
         settings.second_pet_enabled = bool(enabled)
@@ -641,6 +650,7 @@ def main(argv: list[str] | None = None) -> int:
             if not updated.edge_climb_enabled:
                 climber.detach()
                 window.set_climb_tilt(0.0)
+            sync_walk_timer()
             set_second_pet(updated.second_pet_enabled)
             chat_dlg = open_dialogs.get("ai_chat")
             if isinstance(chat_dlg, AiChatDialog):
@@ -897,7 +907,7 @@ def main(argv: list[str] | None = None) -> int:
         friend.place_beside(window.physics.x, window.physics.y, float(window.width()), float(window.height()))
         friend.start()
     monitor_timer.start()
-    walk_timer.start()
+    sync_walk_timer()
     if settings.update_check_enabled:
         QTimer.singleShot(2500, lambda: run_update_check(settings, manual=False))
 

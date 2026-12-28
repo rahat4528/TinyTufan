@@ -98,7 +98,8 @@ def test_mood_menu_lists_all_seven_moods_and_emits(qtbot) -> None:
     window = PetWindow()
     qtbot.addWidget(window)
     menu = window.build_context_menu()
-    moods_action = next(a for a in menu.actions() if a.text() == "Moods")
+    play_menu = next(a.menu() for a in menu.actions() if a.text() == "Play")
+    moods_action = next(a for a in play_menu.actions() if a.text() == "Moods")
     mood_menu = moods_action.menu()
     labels = [a.text() for a in mood_menu.actions()]
     for mood in ALL_MOODS:
@@ -128,11 +129,25 @@ def test_context_menu_contains_all_phase5_items(qtbot) -> None:
     window.physics.mood = Mood.UPSET
 
     menu = window.build_context_menu()
-    labels = [a.text() for a in menu.actions() if not a.isSeparator()]
-    for required in ("Say sorry", "Games", "Reminders", "Start Focus Timer", "Settings", "Language", "Mute", "Hide", "Quit TinyTufan"):
-        assert required in labels
+    top_labels = [a.text() for a in menu.actions() if not a.isSeparator()]
+    for top_req in ("Say sorry", "Play", "Productivity", "Settings", "Mute", "Hide", "Quit TinyTufan"):
+        assert top_req in top_labels
 
-    lang_action = next(a for a in menu.actions() if a.text() == "Language")
+    def _walk(m):
+        out = []
+        for a in m.actions():
+            if not a.isSeparator():
+                out.append(a.text())
+                if a.menu() is not None:
+                    out.extend(_walk(a.menu()))
+        return out
+
+    all_labels = _walk(menu)
+    for required in ("Games", "Reminders", "Start Focus Timer", "Exams & Deadlines", "Language", "Do Not Disturb"):
+        assert required in all_labels
+
+    settings_menu = next(a.menu() for a in menu.actions() if a.text() == "Settings")
+    lang_action = next(a for a in settings_menu.actions() if a.text() == "Language")
     lang_labels = [a.text() for a in lang_action.menu().actions()]
     assert lang_labels == ["English + Bangla", "English only", "Bangla only"]
 

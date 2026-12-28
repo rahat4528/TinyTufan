@@ -56,7 +56,8 @@ def test_edge_climb_menu_and_settings_toggle(qtbot, tmp_path) -> None:
         win.set_edge_climb(True)
         win.set_climb_tilt(14.0)
         menu = win.build_context_menu()
-        climb_actions = [a for a in menu.actions() if a.text() == "Climb screen edges"]
+        settings_menu = next(a.menu() for a in menu.actions() if a.text() == "Settings")
+        climb_actions = [a for a in settings_menu.actions() if a.text() == "Climb screen edges"]
         assert len(climb_actions) == 1
         assert climb_actions[0].isChecked() is True
 

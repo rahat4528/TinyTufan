@@ -88,10 +88,15 @@ def test_bangla_context_menu_and_eased_hop(qtbot) -> None:
     qtbot.addWidget(win)
     win.set_language("bn")
     menu = win.build_context_menu()
-    labels = [a.text() for a in menu.actions() if not a.isSeparator()]
-    assert "গেমস" in labels
-    assert "সেটিংস" in labels
-    assert "বন্ধ করো" in labels
+    top = [a.text() for a in menu.actions() if not a.isSeparator()]
+    assert "খেলা ও মজা" in top
+    assert "কাজ ও সময়" in top
+    assert "সেটিংস" in top
+    assert "মিউট" in top
+    assert "লুকাও" in top
+    assert "বন্ধ করো" in top
+    play_menu = next(a.menu() for a in menu.actions() if a.text() == "খেলা ও মজা")
+    assert "গেমস" in [a.text() for a in play_menu.actions() if not a.isSeparator()]
 
     start_x = win.physics.x
     win.hop_to(max(10.0, start_x - 200.0), win.physics.y, smooth=True)

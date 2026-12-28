@@ -79,7 +79,8 @@ def test_outfit_menu_and_settings_persistence(qtbot, tmp_path) -> None:
         qtbot.addWidget(win)
         win.set_outfit("scarf")
         menu = win.build_context_menu()
-        outfit_menus = [a.menu() for a in menu.actions() if a.text() == "Outfits"]
+        play_menu = next(a.menu() for a in menu.actions() if a.text() == "Play")
+        outfit_menus = [a.menu() for a in play_menu.actions() if a.text() == "Outfits"]
         assert len(outfit_menus) == 1
         checked = [a.text() for a in outfit_menus[0].actions() if a.isChecked()]
         assert checked == ["Winter Scarf"]

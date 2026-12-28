@@ -139,7 +139,8 @@ def test_ai_chat_dialog_and_menu_entry(qtbot) -> None:
     win = PetWindow()
     qtbot.addWidget(win)
     menu = win.build_context_menu()
-    labels = [a.text() for a in menu.actions()]
+    play_menu = next(a.menu() for a in menu.actions() if a.text() == "Play")
+    labels = [a.text() for a in play_menu.actions()]
     assert "Chat / Voice Command" in labels
 
     dlg = AiChatDialog(api_key="", model="gemini-helium", enabled=False)
