@@ -46,6 +46,7 @@ from tinytufan.pet.occasions import greeting_mood_hint, pick_startup_greeting
 from tinytufan.pet.physics import pick_screen_for_point
 from tinytufan.pet.states import PetState
 from tinytufan.storage.database import AppSettings, Reminder, Storage
+from tinytufan.ui.ai_chat_dialog import AiChatDialog
 from tinytufan.ui.apology_dialog import ApologyDialog
 from tinytufan.ui.friend_pet import FriendPetWindow
 from tinytufan.ui.game_panels import CatchMeDialog, GuessNumberDialog, RpsDialog
@@ -408,6 +409,65 @@ def main(argv: list[str] | None = None) -> int:
         mood_engine.trigger_happy()
         say(pick_line(PET_LINES, rng))
 
+    def execute_ai_action(action: str) -> None:
+        if action == "start_focus" and scheduler.focus_phase is None:
+            toggle_focus()
+        elif action == "stop_focus" and scheduler.focus_phase is not None:
+            toggle_focus()
+        elif action == "feed":
+            mood_engine.record_interaction()
+            window.animator.trigger_feed()
+            mood_engine.trigger_happy()
+        elif action == "pet":
+            mood_engine.record_interaction()
+            window.animator.trigger_pet()
+            mood_engine.trigger_happy()
+        elif action == "play_rps":
+            open_game("rps")
+        elif action == "play_guess":
+            open_game("guess")
+        elif action == "play_catch":
+            open_game("catch")
+        elif action == "open_reminders":
+            open_settings(reminders_tab=True)
+        elif action == "open_todo":
+            open_todo()
+        elif action == "open_stats":
+            open_stats()
+        elif action == "say_sorry":
+            window.accept_apology()
+
+    def open_ai_chat() -> None:
+        existing = open_dialogs.get("ai_chat")
+        if isinstance(existing, AiChatDialog) and existing.isVisible():
+            existing.update_config(
+                settings.gemini_api_key,
+                settings.gemini_model,
+                settings.language,
+                settings.ai_chat_enabled,
+            )
+            existing.raise_()
+            existing.activateWindow()
+            return
+        dlg = AiChatDialog(
+            api_key=settings.gemini_api_key,
+            model=settings.gemini_model,
+            language=settings.language,
+            enabled=settings.ai_chat_enabled,
+            dark_mode=settings.dark_mode,
+            parent=window,
+        )
+
+        def on_reply(text: str, action: str) -> None:
+            bubble.show_message(text, window.frameGeometry(), 6500)
+            lang = "bn" if any("\u0980" <= ch <= "\u09ff" for ch in text) else "en"
+            voice.speak(text, lang)
+            execute_ai_action(action)
+
+        dlg.reply_received.connect(on_reply)
+        open_dialogs["ai_chat"] = dlg
+        bring_dialog_to_front(dlg)
+
     def on_pet_clicked() -> None:
         mood_engine.record_interaction()
         if not catch_game.active:
@@ -543,6 +603,14 @@ def main(argv: list[str] | None = None) -> int:
                 climber.detach()
                 window.set_climb_tilt(0.0)
             set_second_pet(updated.second_pet_enabled)
+            chat_dlg = open_dialogs.get("ai_chat")
+            if isinstance(chat_dlg, AiChatDialog):
+                chat_dlg.update_config(
+                    updated.gemini_api_key,
+                    updated.gemini_model,
+                    updated.language,
+                    updated.ai_chat_enabled,
+                )
             scheduler.update_settings(updated)
             voice.update_settings(_to_voice_settings(updated))
             if updated.start_with_windows != old_autostart:
@@ -701,6 +769,7 @@ def main(argv: list[str] | None = None) -> int:
     window.outfit_selected.connect(set_outfit)
     window.feed_requested.connect(on_feed)
     window.pet_requested.connect(on_pet)
+    window.ai_chat_requested.connect(open_ai_chat)
     window.hide_requested.connect(lambda: (stop_catch(), bubble.hide(), window.hide()))
     window.game_requested.connect(open_game)
     window.mood_selected.connect(on_mood_selected)

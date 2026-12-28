@@ -14,7 +14,7 @@ from pathlib import Path
 from tinytufan.storage.database import default_data_dir
 
 _SECRET_PATTERN = re.compile(
-    r"(dpapi:[A-Za-z0-9+/=]+|Ocp-Apim-Subscription-Key['\"]?\s*[:=]\s*['\"]?[^\s'\"]+|ghp_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+|Bearer\s+[A-Za-z0-9._-]+)",
+    r"(dpapi:[A-Za-z0-9+/=]+|Ocp-Apim-Subscription-Key['\"]?\s*[:=]\s*['\"]?[^\s'\"]+|x-goog-api-key['\"]?\s*[:=]\s*['\"]?[^\s'\"]+|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+|Bearer\s+[A-Za-z0-9._-]+)",
     re.IGNORECASE,
 )
 

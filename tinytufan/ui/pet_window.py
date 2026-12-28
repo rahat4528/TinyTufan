@@ -54,6 +54,7 @@ class PetWindow(QWidget):
     outfit_selected = Signal(str)
     feed_requested = Signal()
     pet_requested = Signal()
+    ai_chat_requested = Signal()
     todo_requested = Signal()
     stats_requested = Signal()
     hide_requested = Signal()
@@ -420,6 +421,10 @@ class PetWindow(QWidget):
         pet_action = QAction(_t("Pet Tufan", "আদর করো"), menu)
         pet_action.triggered.connect(self.pet_requested.emit)
         menu.addAction(pet_action)
+
+        chat_action = QAction(_t("Chat / Voice Command", "চ্যাট / ভয়েস"), menu)
+        chat_action.triggered.connect(self.ai_chat_requested.emit)
+        menu.addAction(chat_action)
 
         skins_menu = menu.addMenu(_t("Skins", "স্কিন"))
         for skin_id, skin in SKINS.items():
