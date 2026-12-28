@@ -15,12 +15,17 @@ A playful, soft-3D-styled male desktop cat companion for Windows 10 and 11 that 
   <img src="assets/tufan_outfits.png" alt="TinyTufan outfits" width="640" />
 </p>
 
+<p align="center">
+  <img src="assets/cat_vs_rooster_desktop_size.png" alt="Cat vs Deshi Rooster 100% desktop scale" width="420" />
+  <img src="assets/deshi_rooster_demo.gif" alt="Deshi Rooster animated crow preview" width="180" />
+</p>
+
 See [BLUEPRINT.md](BLUEPRINT.md), [ARCHITECTURE.md](ARCHITECTURE.md), [CHANGELOG.md](CHANGELOG.md), [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md), and [docs/LICENSES.md](docs/LICENSES.md).
 
 ## Quick Start (Choose One)
 
 ### Option 1: Easy Install — No Python Needed (Recommended)
-1. Download **`TinyTufan-Windows-Portable.zip`** from the GitHub **Releases** page.
+1. Download **`TinyTufan-v1.1.0-Windows-Portable.zip`** from the GitHub **Releases** page.
 2. Unzip it anywhere.
 3. Double-click **`install.bat`** to install to `%LOCALAPPDATA%\TinyTufan` with Desktop & Start Menu shortcuts (no admin rights needed).
    - Or double-click **`TinyTufan.exe`** to run immediately without installing.
@@ -82,7 +87,9 @@ python -m venv .venv
 - **Extras (all toggleable):**
   - **Size slider (60–180%)** & **Click-through mode** (always reversible from the tray icon).
   - **Feed treat** & **Pet Tufan** animations (no harsh penalties for being away).
-  - **3 skins & 5 outfits:** `Ginger`, `Midnight`, `Cloud` skins + `Party Hat`, `Wizard Hat`, `Sunglasses`, `Red Bowtie`, `Winter Scarf`.
+  - **3 cat skins, 5 outfits & optional Deshi Rooster (দেশি মোরগ):** `Ginger`, `Midnight`, `Cloud` cat skins + `Party Hat`, `Wizard Hat`, `Sunglasses`, `Red Bowtie`, `Winter Scarf` + optional **Deshi Rooster** pack with idle/walk/forage/crow/react animations and real-WAV audio routing (`crow_*.wav`, `cluck_*.wav`, `alarm_*.wav` in `rooster-sounds\`; keeps bubbles, leaves cat voice unchanged, zero synthetic sounds).
+  - **Reduced motion** option (calms cat & rooster animations) & **First-Run Guide** (`Settings → View First-Run Guide`).
+  - **Tray recovery & safe reset:** **Bring Tufan back (reset position)** in tray and **Reset Settings...** with confirmation keeping all reminders, tasks, deadlines, and stats.
   - **Time-of-day greetings & optional festivals:** Morning/afternoon/evening/night greetings + New Year, Pohela Boishakh, and editable Eid date.
   - **Window-top walking** & **screen-edge climbing** (geometry-only, off by default).
   - **Second pet friend** (toggleable companion cat, off by default).
@@ -94,6 +101,7 @@ python -m venv .venv
 - **Bangla Voice (Azure Speech):** Right-click Tufan → **Settings** → **General & Voice** → enter your Azure Speech Key & Region.
 - **AI Chat & Push-to-Talk (Gemini):** Right-click Tufan → **Settings** → **Extras & AI** → enable AI Chat & enter your Gemini API Key.
 - **Private-repo update check (Optional):** Right-click Tufan → **Settings** → **Extras & AI** → add a read-only GitHub PAT (`Contents: read`) or a public HTTPS `version.json` URL.
+- **Deshi Rooster real recordings (Optional):** Drop your own licensed real WAV recordings (`crow_1..5.wav`, `cluck_1..2.wav`, `alarm_1..2.wav`) into `rooster-sounds\` beside `TinyTufan.exe` (or in `%APPDATA%\TinyTufan\rooster-sounds\`). No synthetic, AI, or cartoon sounds are bundled.
 
 All keys are encrypted per-user with Windows DPAPI in `%APPDATA%\TinyTufan\tinytufan.db` and redacted from logs.
 
