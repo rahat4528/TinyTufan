@@ -5,16 +5,18 @@ All notable changes to TinyTufan are documented here.
 ## [1.1.0] - 2026-12-29
 
 ### Added
-- **Step 2 (Highest Priority):** Manual + scheduled **Do Not Disturb** (holds reminders and delivers them when quiet hours end), secret-free **Backup & Restore** (validates JSON, excludes API keys, auto-saves current data before restore), and **Exams & Deadlines** countdown with 7/3/1/0-day nudges.
-- **Step 3 (Polish):** Grouped right-click menu into **Play**, **Productivity**, and **Settings** while keeping **Say sorry**, **Mute**, **Hide**, and **Quit** at top level.
-- **Step 4 (Extras):** **Daily Summary** (focus time + completed tasks, configurable time & off switch), **Global Show/Hide Hotkey** via Windows `RegisterHotKey` (no keyboard hook), **Bubble Text Size** slider (`8–18 pt`), and unsigned-app SmartScreen notice in `install.bat`.
+- **Step 2 (Highest Priority):** Manual + scheduled **Do Not Disturb** (holds reminders and delivers them when quiet hours end), secret-free **Backup & Restore** (validates JSON, excludes API keys, auto-saves current data before restore), **Exams & Deadlines** countdown with 7/3/1/0-day nudges, and **damaged-settings repair** with rotating logs that leaves reminders/tasks untouched.
+- **Step 3 (Polish):** Grouped right-click menu into **Play**, **Productivity**, and **Settings** while keeping **Say sorry**, **Mute**, **Hide**, and **Quit** at top level; added **Bring Tufan back (reset position)** in the tray and **Reset Settings...** with confirmation preserving user data.
+- **Step 4 (Extras):** **Daily Summary** (focus time + completed tasks, configurable time & off switch), **Global Show/Hide Hotkey** via Windows `RegisterHotKey` (no keyboard hook), **Bubble Text Size** slider (`8–18 pt`), **First-Run Guide** dialog, **Reduced Motion** option, and unsigned-app SmartScreen notice in `install.bat`.
+- **Optional Deshi Rooster (দেশি মোরগ) Pack:** Original procedural Deshi rooster (`45 cm` proportion, `193 px` vs cat's `189 px` at 100% desktop scale), natural non-repeating animations (`idle`, `walk` with head bob, `forage`, `crow` with neck stretch & beak sync, `react`), and real-WAV sound manager (`crow`/`cluck`/`alarm` in `rooster-sounds\` or `%APPDATA%\TinyTufan\rooster-sounds\`, ≥20 s crow cooldown, replaces TTS while keeping bubbles, leaves cat voice untouched, one-time missing-files notice, zero synthetic audio).
 - **P3-A–D:** Time-of-day greetings & festival reactions, 5 outfits, optional screen-edge climbing, toggleable second pet friend, check-only update notifier, and opt-in Gemini API AI Chat & Push-to-Talk (`gemini-helium`, `store: false`, DPAPI-encrypted key).
-- Real screenshots and animated GIF preview in `assets/` embedded in `README.md`.
+- **Docs & Media:** Added plain-language `ARCHITECTURE.md` with Mermaid diagram, real screenshots, animated demo GIFs, and cat-vs-rooster desktop scale comparison in `assets/`.
 
 ### Fixed
-- Cut idle CPU nearly **3×** (`24.70%` → `8.90%` of one core) by switching to a 30 FPS standard timer, skipping repaints when hidden, and pausing `walk_timer` when walking/climbing are disabled.
+- Cut idle CPU over **2×** (`24.70%` → `8.90%` source / `11.82%` built `.exe` of one core) by switching to a 30 FPS standard timer, skipping repaints when hidden, and pausing `walk_timer` when walking/climbing are disabled.
 - Switched runtime dependency from `PySide6==6.12.1` to `PySide6-Essentials==6.12.1` (~175 MB smaller fresh install — drops unused `WebEngine`/`PDF`/`Addons` wheels).
 - Fixed `run.bat` `cmd.exe` syntax crash (unescaped parenthesis in `if` block), hardened `build.bat` error checks and `install.bat`, and added native Windows startup error dialog + `startup_error.log` fallback in `main.py`.
+- Aligned Deshi rooster default desktop height (`179 px` → `193 px`) with feet resting cleanly on the taskbar ledge.
 
 ## [1.0.0] - 2026-12-28
 
