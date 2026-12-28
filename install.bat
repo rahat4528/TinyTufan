@@ -37,15 +37,21 @@ set "SOURCE_DIR=%SCRIPT_DIR%\dist\TinyTufan"
 :do_install
 if "%SOURCE_DIR:~-1%"=="\" set "SOURCE_DIR=%SOURCE_DIR:~0,-1%"
 
-echo [TinyTufan] Stopping any running TinyTufan instance...
-taskkill /IM TinyTufan.exe /F >nul 2>&1
+echo [TinyTufan] Stopping any running TinyTufan instance in "%INSTALL_DIR%"...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$dir=[IO.Path]::GetFullPath($env:LOCALAPPDATA + '\TinyTufan'); Get-Process TinyTufan -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force" >nul 2>&1
 timeout /t 1 /nobreak >nul 2>&1
 
 echo [TinyTufan] Installing to "%INSTALL_DIR%"...
 if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"
 
 if /i "%SOURCE_DIR%"=="%INSTALL_DIR%" goto verify_exe
-robocopy "%SOURCE_DIR%" "%INSTALL_DIR%" /E /IS /IT /XD .venv .git __pycache__ build dist /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
+robocopy "%SOURCE_DIR%\_internal" "%INSTALL_DIR%\_internal" /MIR /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
+if errorlevel 8 (
+    echo [TinyTufan] Failed to update _internal runtime files. Close TinyTufan and try again.
+    if "%AUTO_YES%"=="0" pause
+    exit /b 1
+)
+robocopy "%SOURCE_DIR%" "%INSTALL_DIR%" /E /IS /IT /XD .venv .git __pycache__ build dist tests docs _internal /XF *.pyc *.pyo /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
 if errorlevel 8 (
     echo [TinyTufan] Failed to copy files. Close TinyTufan and try again.
     if "%AUTO_YES%"=="0" pause
