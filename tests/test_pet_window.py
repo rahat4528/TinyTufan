@@ -3,9 +3,9 @@
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QImage, QMouseEvent, QPainter
 
-from tinytufan.pet.animation import CatAnimator
-from tinytufan.pet.cat_painter import CANVAS_HEIGHT, CANVAS_WIDTH, CatPainter
 from tinytufan.pet.moods import ALL_MOODS, Mood, MoodEngine
+from tinytufan.pet.rooster_animation import RoosterAnimator
+from tinytufan.pet.rooster_painter import CANVAS_HEIGHT, CANVAS_WIDTH, RoosterPainter
 from tinytufan.pet.states import PetState
 from tinytufan.ui.pet_window import PetWindow
 from tinytufan.ui.tray import TrayController, build_tray_icon
@@ -39,19 +39,19 @@ def test_pet_window_renders_non_empty_pixels(qtbot) -> None:
     assert opaque_pixels > 200
 
 
-def test_cat_painter_renders_all_moods_and_poses_without_error() -> None:
-    painter_obj = CatPainter()
-    for state in (PetState.PERCHED, PetState.DRAGGED, PetState.TUMBLING, PetState.DIZZY):
-        animator = CatAnimator(state=state)
-        for _ in range(20):
-            frame = animator.advance(0.05, rotation_deg=25.0 if state == PetState.TUMBLING else 0.0)
-        for mood in Mood:
-            img = QImage(CANVAS_WIDTH, CANVAS_HEIGHT, QImage.Format.Format_ARGB32)
-            img.fill(Qt.GlobalColor.transparent)
-            p = QPainter(img)
-            painter_obj.paint(p, img.rect().toRectF(), frame, mood=mood)
-            p.end()
-            assert img.pixelColor(CANVAS_WIDTH // 2, 120).alpha() > 100
+def test_rooster_painter_renders_all_actions_without_error() -> None:
+    painter_obj = RoosterPainter()
+    for action in ("idle", "walk", "forage", "crow", "react"):
+        animator = RoosterAnimator()
+        animator.trigger_action(action)
+        for _ in range(10):
+            frame = animator.advance(0.05)
+        img = QImage(CANVAS_WIDTH, CANVAS_HEIGHT, QImage.Format.Format_ARGB32)
+        img.fill(Qt.GlobalColor.transparent)
+        p = QPainter(img)
+        painter_obj.paint(p, img.rect().toRectF(), frame)
+        p.end()
+        assert img.pixelColor(CANVAS_WIDTH // 2, 130).alpha() > 100
 
 
 def test_double_click_tumbles_and_menu_offers_say_sorry(qtbot) -> None:
@@ -86,7 +86,7 @@ def test_tray_controller_has_show_and_quit_actions(qtbot) -> None:
 
     tray = TrayController()
     labels = [a.text() for a in tray.menu.actions() if not a.isSeparator()]
-    assert "Show Tufan" in labels
+    assert "Show Deshi Rooster" in labels
     assert "Quit TinyTufan" in labels
 
     with qtbot.waitSignal(tray.quit_requested, timeout=1000):

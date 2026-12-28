@@ -6,20 +6,20 @@ from PySide6.QtCore import QObject, QRectF, Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
-from tinytufan.pet.animation import CatAnimator
-from tinytufan.pet.cat_painter import CatPainter
+from tinytufan.pet.rooster_animation import RoosterAnimator
+from tinytufan.pet.rooster_painter import RoosterPainter
 
 
 def build_tray_icon(size: int = 64) -> QIcon:
-    """Render a crisp miniature Tufan icon programmatically (no missing asset risk)."""
+    """Render a crisp miniature Deshi rooster tray icon programmatically."""
     pixmap = QPixmap(size, size)
     pixmap.fill(QColor(0, 0, 0, 0))
 
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    frame = CatAnimator().current_frame()
-    target = QRectF(-size * 0.14, -size * 0.05, size * 1.28, size * 1.48)
-    CatPainter().paint(painter, target, frame)
+    frame = RoosterAnimator().advance(0.3)
+    target = QRectF(-size * 0.08, -size * 0.04, size * 1.16, size * 1.24)
+    RoosterPainter().paint(painter, target, frame)
     painter.end()
 
     return QIcon(pixmap)
@@ -45,11 +45,11 @@ class TrayController(QObject):
         self._tray.setToolTip("TinyTufan")
 
         self._menu = QMenu()
-        self._show_action = QAction("Show Tufan", self._menu)
+        self._show_action = QAction("Show Deshi Rooster", self._menu)
         self._show_action.triggered.connect(self.show_requested.emit)
         self._menu.addAction(self._show_action)
 
-        self._reset_pos_action = QAction("Bring Tufan back (reset position)", self._menu)
+        self._reset_pos_action = QAction("Bring back (reset position)", self._menu)
         self._reset_pos_action.triggered.connect(self.reset_position_requested.emit)
         self._menu.addAction(self._reset_pos_action)
 

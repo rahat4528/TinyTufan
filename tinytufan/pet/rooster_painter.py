@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import math
 
+from pathlib import Path
+
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
     QBrush,
@@ -22,14 +24,39 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
+    QPixmap,
     QRadialGradient,
 )
 
 from tinytufan.pet.rooster_animation import RoosterFrame
+from tinytufan.storage.database import default_data_dir
+
+CANVAS_WIDTH = 186
+CANVAS_HEIGHT = 248
+
+
+def resolve_real_rooster_photo() -> Path | None:
+    """Return a user-supplied real Deshi rooster transparent PNG if present."""
+    candidates = [
+        default_data_dir() / "rooster-photo.png",
+        Path("assets") / "rooster-photo.png",
+    ]
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
 
 
 class RoosterPainter:
-    """Renders an original soft-3D-styled Bangladeshi Deshi rooster."""
+    """Renders a Bangladeshi Deshi rooster (or user-supplied real PNG photo if present)."""
+
+    def __init__(self, photo_path: Path | None = None) -> None:
+        self._photo_path = photo_path if photo_path is not None else resolve_real_rooster_photo()
+        self._photo: QPixmap | None = None
+        if self._photo_path is not None and self._photo_path.is_file():
+            pm = QPixmap(str(self._photo_path))
+            if not pm.isNull():
+                self._photo = pm
 
     def paint(
         self,
@@ -37,6 +64,27 @@ class RoosterPainter:
         rect: QRectF,
         frame: RoosterFrame,
     ) -> None:
+        if self._photo is not None:
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+            bob = frame.breath * 1.4 + frame.head_bob_y * 0.35
+            target = rect.adjusted(4.0, 4.0 + bob, -4.0, -24.0 + bob)
+            scaled = self._photo.scaled(
+                int(max(1, target.width())),
+                int(max(1, target.height())),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            dx = target.left() + (target.width() - scaled.width()) * 0.5
+            dy = target.bottom() - scaled.height()
+            if frame.facing < 0:
+                painter.translate(dx + scaled.width(), dy)
+                painter.scale(-1.0, 1.0)
+                painter.drawPixmap(0, 0, scaled)
+            else:
+                painter.drawPixmap(int(round(dx)), int(round(dy)), scaled)
+            painter.restore()
+            return
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 

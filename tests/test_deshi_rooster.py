@@ -95,8 +95,8 @@ def test_rooster_renders_and_switches_in_pet_window(qtbot) -> None:
     win.set_skin(ROOSTER_SKIN_ID)
     assert win.trigger_rooster_crow() is True
     menu = win.build_context_menu()
-    play_menu = next(a.menu() for a in menu.actions() if a.text() == "Play")
-    assert "Crow (Deshi Rooster)" in [a.text() for a in play_menu.actions() if not a.isSeparator()]
+    top_labels = [a.text() for a in menu.actions() if not a.isSeparator()]
+    assert "Crow now!" in top_labels
 
 
 def test_rooster_missing_notice_once_and_no_synthetic_audio(tmp_path) -> None:
