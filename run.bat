@@ -39,7 +39,7 @@ if not defined SYS_PY (
     exit /b 1
 )
 
-echo [1/3] Creating virtual environment (.venv)...
+echo [1/3] Creating virtual environment .venv...
 %SYS_PY% -m venv "%VENV_DIR%"
 if errorlevel 1 (
     echo [TinyTufan] Failed to create virtual environment.
@@ -48,39 +48,29 @@ if errorlevel 1 (
 )
 
 :check_deps
-set "NEED_INSTALL=0"
-if not exist "%REQ_STAMP%" set "NEED_INSTALL=1"
-if "%NEED_INSTALL%"=="0" (
-    fc /b "%REQ_FILE%" "%REQ_STAMP%" >nul 2>&1
-    if errorlevel 1 set "NEED_INSTALL=1"
-)
-if "%NEED_INSTALL%"=="0" (
-    "%VENV_PY%" -c "import PySide6.QtWidgets, PySide6.QtNetwork, psutil, win32api" >nul 2>&1
-    if errorlevel 1 set "NEED_INSTALL=1"
-)
+if not exist "%REQ_STAMP%" goto install_deps
+fc /b "%REQ_FILE%" "%REQ_STAMP%" >nul 2>&1
+if errorlevel 1 goto install_deps
+"%VENV_PY%" -c "import PySide6.QtWidgets, PySide6.QtNetwork, psutil, win32api" >nul 2>&1
+if errorlevel 1 goto install_deps
+echo [2/3] Dependencies ready.
+goto launch_app
 
-if "%NEED_INSTALL%"=="1" (
-    echo [2/3] Installing TinyTufan dependencies (~85 MB, first time only)...
-    "%VENV_PY%" -m pip install --disable-pip-version-check -r "%REQ_FILE%"
-    if errorlevel 1 (
-        echo.
-        echo [TinyTufan] Dependency install failed. Check your internet connection and retry.
-        echo.
-        pause
-        exit /b 1
-    )
-    copy /y "%REQ_FILE%" "%REQ_STAMP%" >nul
-) else (
-    echo [2/3] Dependencies ready.
+:install_deps
+echo [2/3] Installing TinyTufan dependencies - about 85 MB, first time only...
+"%VENV_PY%" -m pip install --disable-pip-version-check -r "%REQ_FILE%"
+if errorlevel 1 (
+    echo.
+    echo [TinyTufan] Dependency install failed. Check your internet connection and retry.
+    echo.
+    pause
+    exit /b 1
 )
+copy /y "%REQ_FILE%" "%REQ_STAMP%" >nul
 
+:launch_app
 echo [3/3] Starting TinyTufan...
-if "%DEBUG_MODE%"=="1" (
-    "%VENV_PY%" "%~dp0main.py"
-    set "EXIT_CODE=%errorlevel%"
-    if not "%EXIT_CODE%"=="0" pause
-    exit /b %EXIT_CODE%
-)
+if "%DEBUG_MODE%"=="1" goto launch_debug
 
 if exist "%VENV_PYW%" (
     start "" "%VENV_PYW%" "%~dp0main.py"
@@ -88,3 +78,9 @@ if exist "%VENV_PYW%" (
     start "" "%VENV_PY%" "%~dp0main.py"
 )
 exit /b 0
+
+:launch_debug
+"%VENV_PY%" "%~dp0main.py"
+set "EXIT_CODE=%errorlevel%"
+if not "%EXIT_CODE%"=="0" pause
+exit /b %EXIT_CODE%
