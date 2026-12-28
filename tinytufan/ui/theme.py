@@ -29,7 +29,9 @@ def dialog_stylesheet(dark_mode: bool = False) -> str:
         return (
             f"QDialog {{ background: {BG_DARK}; color: {BG_LIGHT}; }}"
             f"QScrollArea, QScrollArea > QWidget > QWidget {{ background: {CARD_DARK}; border: none; color: {BG_LIGHT}; }}"
-            f"QLabel, QCheckBox {{ color: {BG_LIGHT}; background: transparent; }}"
+            f"QLabel, QCheckBox, QRadioButton {{ color: {BG_LIGHT}; background: transparent; }}"
+            f"QRadioButton::indicator {{ width: 15px; height: 15px; border: 1.5px solid {ORANGE}; border-radius: 8px; background: #241D19; }}"
+            f"QRadioButton::indicator:checked {{ background: {TEAL}; border-color: {TEAL}; }}"
             f"QCheckBox::indicator {{ width: 15px; height: 15px; border: 1.5px solid {ORANGE}; border-radius: 3px; background: #241D19; }}"
             f"QCheckBox::indicator:checked {{ background: {TEAL}; border-color: {TEAL}; }}"
             f"QTabWidget::pane {{ border: 1.5px solid {BORDER_DARK}; border-radius: 8px; background: {CARD_DARK}; }}"
@@ -43,7 +45,9 @@ def dialog_stylesheet(dark_mode: bool = False) -> str:
     return (
         f"QDialog {{ background: {BG_LIGHT}; color: {INK}; }}"
         f"QScrollArea, QScrollArea > QWidget > QWidget {{ background: {CARD_LIGHT}; border: none; color: {INK}; }}"
-        f"QLabel, QCheckBox {{ color: {INK}; background: transparent; }}"
+        f"QLabel, QCheckBox, QRadioButton {{ color: {INK}; background: transparent; }}"
+        f"QRadioButton::indicator {{ width: 15px; height: 15px; border: 1.5px solid {ORANGE}; border-radius: 8px; background: #FFFFFF; }}"
+        f"QRadioButton::indicator:checked {{ background: {TEAL}; border-color: {TEAL}; }}"
         f"QCheckBox::indicator {{ width: 15px; height: 15px; border: 1.5px solid {ORANGE}; border-radius: 3px; background: #FFFFFF; }}"
         f"QCheckBox::indicator:checked {{ background: {TEAL}; border-color: {TEAL}; }}"
         f"QTabWidget::pane {{ border: 1.5px solid {ORANGE}; border-radius: 8px; background: {CARD_LIGHT}; }}"

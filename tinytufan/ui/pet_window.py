@@ -64,6 +64,9 @@ class PetWindow(QWidget):
     game_requested = Signal(str)
     mood_selected = Signal(object)
     pet_clicked = Signal()
+    study_mode_requested = Signal()
+    study_exit_requested = Signal()
+    study_refocus_requested = Signal()
 
     FRAME_INTERVAL_MS = 33  # ~30 FPS (smooth animation with much lower idle CPU)
 
@@ -119,6 +122,7 @@ class PetWindow(QWidget):
         self._second_pet = False
         self._climb_tilt_deg = 0.0
         self._catch_active = False
+        self._study_mode = False
         self._hop_target: tuple[float, float] | None = None
         self._skin = ROOSTER_SKIN_ID
         self._outfit = "none"
@@ -206,6 +210,18 @@ class PetWindow(QWidget):
     def set_catch_active(self, active: bool) -> None:
         """While Catch Me is active, double-clicks count as catches instead of tumbling."""
         self._catch_active = bool(active)
+
+    def set_study_mode(self, enabled: bool) -> None:
+        """Lock pet menu and double-click tumbling while dedicated Study Mode is active."""
+        self._study_mode = bool(enabled)
+        if self._study_mode:
+            self._mood_engine.set_focus_active(True)
+            self._physics.mood = Mood.FOCUSED
+            self._animator.mood = Mood.FOCUSED
+        else:
+            self._mood_engine.set_focus_active(self._focus_active)
+        if self.isVisible():
+            self.update()
 
     def set_skin(self, skin_id: str) -> None:
         self._skin = ROOSTER_SKIN_ID
@@ -417,6 +433,12 @@ class PetWindow(QWidget):
             was_dragging = self._dragging
             self._dragging = False
             self.unsetCursor()
+            # During Study Mode, ignore double-click tumbling so focus stays calm.
+            if self._study_mode:
+                self._physics.state = self._state_before_press
+                self._animator.state = self._state_before_press
+                event.accept()
+                return
             # During Catch Me, rapid double-clicking counts as a catch, never a tumble!
             if self._catch_active:
                 self._physics.state = self._state_before_press
@@ -454,6 +476,19 @@ class PetWindow(QWidget):
         def _t(en: str, bangla: str) -> str:
             return bangla if bn else en
 
+        if self._study_mode:
+            status_act = QAction(_t("Study Mode Active", "স্টাডি মোড চালু আছে"), menu)
+            status_act.setEnabled(False)
+            menu.addAction(status_act)
+            refocus_act = QAction(_t("Bring PDF to Front", "PDF সামনে আনো"), menu)
+            refocus_act.triggered.connect(self.study_refocus_requested.emit)
+            menu.addAction(refocus_act)
+            menu.addSeparator()
+            exit_study_act = QAction(_t("Exit Study Mode...", "স্টাডি মোড বন্ধ করো..."), menu)
+            exit_study_act.triggered.connect(self.study_exit_requested.emit)
+            menu.addAction(exit_study_act)
+            return menu
+
         if self._physics.mood == Mood.UPSET:
             sorry_action = QAction(_t("Say sorry", "সরি বলো"), menu)
             sorry_action.triggered.connect(self.accept_apology)
@@ -464,10 +499,14 @@ class PetWindow(QWidget):
             menu.addAction(type_sorry)
             menu.addSeparator()
 
-        # Quick 1-click rooster crow right at the top
+        # Quick 1-click rooster crow and Study Mode right at the top
         crow_act = QAction(_t("Crow now!", "মোরগের ডাক"), menu)
         crow_act.triggered.connect(lambda _=False: self.trigger_rooster_crow())
         menu.addAction(crow_act)
+
+        study_act = QAction(_t("Start Study Mode...", "স্টাডি মোড শুরু..."), menu)
+        study_act.triggered.connect(self.study_mode_requested.emit)
+        menu.addAction(study_act)
         menu.addSeparator()
 
         # --- Play group ---

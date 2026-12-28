@@ -7,7 +7,7 @@ import sys
 import threading
 import time
 
-from PySide6.QtCore import QObject, QTimer, Signal, QUrl
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QCursor, QDesktopServices
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
@@ -21,6 +21,7 @@ from tinytufan.features.daily_summary import build_daily_summary, is_summary_due
 from tinytufan.features.deadlines import check_deadline_nudges
 from tinytufan.features.dnd import is_dnd_active
 from tinytufan.features.scheduler import FeatureScheduler
+from tinytufan.features.study_mode import StudyModeController, WindowCandidate
 from tinytufan.games.logic import CatchMeGame, dodge_position
 from tinytufan.monitors.system import read_active_process_name, read_battery_status
 from tinytufan.monitors.window_tops import WindowWalker, list_visible_window_tops
@@ -61,6 +62,12 @@ from tinytufan.ui.settings_window import SettingsWindow
 from tinytufan.ui.snooze_dialog import SnoozeDialog
 from tinytufan.ui.speech_bubble import SpeechBubble
 from tinytufan.ui.stats_dialog import StatsDialog
+from tinytufan.ui.study_mode_ui import (
+    StudyBarWindow,
+    StudyLauncherDialog,
+    confirm_exit_study_mode,
+    format_elapsed,
+)
 from tinytufan.ui.theme import bring_dialog_to_front
 from tinytufan.ui.todo_dialog import TodoDialog
 from tinytufan.ui.tray import TrayController
@@ -121,6 +128,9 @@ def main(argv: list[str] | None = None) -> int:
     walker = WindowWalker()
     climber = EdgeClimber()
     catch_game = CatchMeGame(target_catches=5)
+    study_ctrl = StudyModeController()
+    study_bar = StudyBarWindow(dark_mode=settings.dark_mode)
+    study_saved: dict[str, bool] = {}
     rng = random.Random()
 
     window = PetWindow(mood_engine=mood_engine)
@@ -146,6 +156,9 @@ def main(argv: list[str] | None = None) -> int:
     tray.set_dnd(settings.dnd_enabled)
 
     def toggle_visibility() -> None:
+        if study_ctrl.active:
+            refocus_study_pdf()
+            return
         if window.isVisible():
             stop_catch()
             bubble.hide()
@@ -308,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
         dlg.show_on_top()
 
     def flush_held_reminders() -> None:
-        if dnd_now() or not held_reminders:
+        if dnd_now() or study_ctrl.active or not held_reminders:
             return
         pending = list(held_reminders)
         held_reminders.clear()
@@ -320,7 +333,7 @@ def main(argv: list[str] | None = None) -> int:
     def prompt_reminder(reminder: Reminder) -> None:
         if reminder.id in {r.id for r in reminder_queue}:
             return
-        if dnd_now():
+        if dnd_now() or study_ctrl.active:
             if reminder.id not in {r.id for r in held_reminders}:
                 held_reminders.append(reminder)
             return
@@ -330,7 +343,7 @@ def main(argv: list[str] | None = None) -> int:
         show_next_reminder()
 
     def walk_tick() -> None:
-        if catch_game.active or window.physics.state != PetState.PERCHED:
+        if study_ctrl.active or catch_game.active or window.physics.state != PetState.PERCHED:
             walker.detach()
             climber.detach()
             window.set_climb_tilt(0.0)
@@ -403,6 +416,8 @@ def main(argv: list[str] | None = None) -> int:
         return False
 
     def open_game(kind: str) -> None:
+        if study_ctrl.active:
+            return
         if not mood_engine.can_play_games:
             say(pick_line(UPSET_GAME_REFUSAL_LINES, rng))
             return
@@ -440,6 +455,8 @@ def main(argv: list[str] | None = None) -> int:
             bring_dialog_to_front(dlg)
 
     def open_todo() -> None:
+        if study_ctrl.active:
+            return
         if _raise_if_open("todo"):
             return
         dlg = TodoDialog(storage, settings.todo_nudges_enabled, window, dark_mode=settings.dark_mode)
@@ -454,6 +471,8 @@ def main(argv: list[str] | None = None) -> int:
         bring_dialog_to_front(dlg)
 
     def open_stats() -> None:
+        if study_ctrl.active:
+            return
         if _raise_if_open("stats"):
             dlg = open_dialogs["stats"]
             if isinstance(dlg, StatsDialog):
@@ -464,6 +483,8 @@ def main(argv: list[str] | None = None) -> int:
         bring_dialog_to_front(dlg)
 
     def show_daily_summary(manual: bool = False) -> None:
+        if study_ctrl.active:
+            return
         line = build_daily_summary(storage)
         if manual:
             bubble.show_message(select_display_text(line, settings.language), window.frameGeometry(), 8500)
@@ -471,6 +492,8 @@ def main(argv: list[str] | None = None) -> int:
             say(line, duration_ms=8500)
 
     def open_deadlines() -> None:
+        if study_ctrl.active:
+            return
         if _raise_if_open("deadlines"):
             dlg = open_dialogs["deadlines"]
             if isinstance(dlg, DeadlinesDialog):
@@ -481,12 +504,16 @@ def main(argv: list[str] | None = None) -> int:
         bring_dialog_to_front(dlg)
 
     def on_feed() -> None:
+        if study_ctrl.active:
+            return
         mood_engine.record_interaction()
         window.animator.trigger_feed()
         mood_engine.trigger_happy()
         say(pick_line(FEED_LINES, rng))
 
     def on_pet() -> None:
+        if study_ctrl.active:
+            return
         mood_engine.record_interaction()
         window.animator.trigger_pet()
         mood_engine.trigger_happy()
@@ -521,6 +548,8 @@ def main(argv: list[str] | None = None) -> int:
             window.accept_apology()
 
     def open_ai_chat() -> None:
+        if study_ctrl.active:
+            return
         existing = open_dialogs.get("ai_chat")
         if isinstance(existing, AiChatDialog) and existing.isVisible():
             existing.update_config(
@@ -568,6 +597,8 @@ def main(argv: list[str] | None = None) -> int:
             hop_random()
 
     def on_mood_selected(mood: Mood) -> None:
+        if study_ctrl.active:
+            return
         mood_engine.force_mood(mood)
         persist_upset(mood == Mood.UPSET)
         window.physics.mood = mood
@@ -576,6 +607,8 @@ def main(argv: list[str] | None = None) -> int:
         say(pick_mood_line(mood, rng))
 
     def toggle_focus() -> None:
+        if study_ctrl.active:
+            return
         if scheduler.focus_phase is None:
             scheduler.start_focus()
             persist_focus_state()
@@ -659,6 +692,8 @@ def main(argv: list[str] | None = None) -> int:
         storage.save_settings(settings)
 
     def open_settings(reminders_tab: bool = False) -> None:
+        if study_ctrl.active:
+            return
         existing = open_dialogs.get("settings")
         if isinstance(existing, SettingsWindow) and existing.isVisible():
             if reminders_tab:
@@ -778,12 +813,213 @@ def main(argv: list[str] | None = None) -> int:
         voice.update_settings(_to_voice_settings(settings))
 
     def open_apology_dialog() -> None:
+        if study_ctrl.active:
+            return
         from PySide6.QtCore import Qt
 
         dlg = ApologyDialog(window, dark_mode=settings.dark_mode)
         dlg.setWindowFlags(dlg.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             window.accept_apology()
+
+    # --- Dedicated Study Mode (external PDF reader focus guard) ---
+    study_timer = QTimer(app)
+    study_timer.setInterval(300)
+    study_elapsed_timer = QTimer(app)
+    study_elapsed_timer.setInterval(1000)
+
+    def _update_study_bar() -> None:
+        if study_ctrl.active:
+            study_bar.set_elapsed(study_ctrl.elapsed_seconds(), study_ctrl.refocus_count)
+
+    def _prompt_study_reattach() -> None:
+        study_ctrl.allow_own_dialog(True)
+        try:
+            dlg = StudyLauncherDialog(
+                study_ctrl,
+                last_pdf_path=settings.study_last_pdf_path,
+                last_reader_exe=settings.study_reader_exe,
+                dark_mode=settings.dark_mode,
+                reattach_only_notice=True,
+                parent=study_bar,
+            )
+            dlg.setWindowFlags(dlg.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
+            if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_result is not None:
+                res = dlg.selected_result
+                if res[0] == "file":
+                    pdf_p, reader_p = str(res[1]), str(res[2])
+                    try:
+                        target = study_ctrl.switch_to_file(pdf_p, reader_exe=reader_p or None)
+                        settings.study_last_pdf_path = pdf_p
+                        settings.study_reader_exe = reader_p
+                        storage.save_settings(settings)
+                        study_bar.set_target_name(target.display_name)
+                        study_bar.show_status_hint("")
+                    except Exception as exc:
+                        QMessageBox.warning(study_bar, "Study Mode", str(exc))
+                elif res[0] == "window" and isinstance(res[1], WindowCandidate):
+                    study_ctrl.reattach_window(res[1])
+                    study_bar.set_target_name(study_ctrl.target.display_name if study_ctrl.target else "PDF")
+                    study_bar.show_status_hint("")
+            else:
+                study_bar.show_status_hint("PDF closed — click Bring PDF to Front or Exit")
+        finally:
+            study_ctrl.allow_own_dialog(False)
+
+    def refocus_study_pdf() -> None:
+        if not study_ctrl.active:
+            return
+        if not study_ctrl.refocus_now():
+            if study_ctrl.target and study_ctrl.target.pdf_path:
+                study_ctrl.reopen_target_pdf()
+                study_bar.show_status_hint("Reopening PDF...")
+            else:
+                _prompt_study_reattach()
+        _update_study_bar()
+
+    def study_guard_tick() -> None:
+        action = study_ctrl.evaluate_tick()
+        if action.kind == "refocus":
+            study_ctrl.refocus_now()
+            _update_study_bar()
+        elif action.kind == "reopen_pdf":
+            study_bar.show_status_hint("Keeping PDF open...")
+            study_ctrl.reopen_target_pdf()
+        elif action.kind == "prompt_reattach":
+            _prompt_study_reattach()
+
+    study_timer.timeout.connect(study_guard_tick)
+    study_elapsed_timer.timeout.connect(_update_study_bar)
+
+    def start_study_mode() -> None:
+        if study_ctrl.active:
+            refocus_study_pdf()
+            return
+        dlg = StudyLauncherDialog(
+            study_ctrl,
+            last_pdf_path=settings.study_last_pdf_path,
+            last_reader_exe=settings.study_reader_exe,
+            dark_mode=settings.dark_mode,
+            parent=window,
+        )
+        bring_dialog_to_front(dlg)
+        if dlg.exec() != QDialog.DialogCode.Accepted or dlg.selected_result is None:
+            return
+        res = dlg.selected_result
+        try:
+            if res[0] == "file":
+                pdf_p, reader_p = str(res[1]), str(res[2])
+                target = study_ctrl.start_with_file(pdf_p, reader_exe=reader_p or None)
+                settings.study_last_pdf_path = pdf_p
+                settings.study_reader_exe = reader_p
+                storage.save_settings(settings)
+            elif res[0] == "window" and isinstance(res[1], WindowCandidate):
+                target = study_ctrl.start_with_window(res[1])
+            else:
+                return
+        except Exception as exc:
+            QMessageBox.warning(window, "Could Not Start Study Mode", str(exc))
+            return
+
+        # Close distracting dialogs & save temporary state without touching user settings on disk.
+        stop_catch()
+        for key, open_dlg in list(open_dialogs.items()):
+            try:
+                open_dlg.close()
+            except Exception:
+                pass
+            open_dialogs.pop(key, None)
+
+        study_saved.clear()
+        study_saved["second_pet"] = settings.second_pet_enabled
+        study_saved["click_through"] = settings.click_through
+        study_saved["was_upset"] = mood_engine.is_upset
+        if study_saved["second_pet"]:
+            friend.stop()
+        if study_saved["click_through"]:
+            window.set_click_through(False)
+        walker.detach()
+        climber.detach()
+        window.set_climb_tilt(0.0)
+
+        window.set_study_mode(True)
+        tray.set_study_mode(True)
+        window.bring_to_front()
+        study_bar.apply_theme(settings.dark_mode)
+        study_bar.set_locked(True)
+        study_bar.set_target_name(target.display_name)
+        study_bar.set_elapsed(0.0, 0)
+        study_bar.place_top_center()
+        study_bar.show()
+        study_bar.raise_()
+
+        study_timer.start()
+        study_elapsed_timer.start()
+        say(
+            BilingualLine(
+                f"Study Mode ON — locked to {target.display_name}. I'll stay quiet and remind you about breaks!",
+                f"স্টাডি মোড চালু — {target.display_name} ফোকাসে থাকবে। আমি চুপচাপ পাশে থাকবো আর ব্রেক মনে করিয়ে দেবো!",
+            ),
+            duration_ms=5000,
+        )
+
+    def request_exit_study_mode() -> None:
+        if not study_ctrl.active:
+            return
+        study_ctrl.allow_own_dialog(True)
+        try:
+            confirmed = confirm_exit_study_mode(
+                study_bar,
+                format_elapsed(study_ctrl.elapsed_seconds()),
+                dark_mode=settings.dark_mode,
+            )
+        finally:
+            study_ctrl.allow_own_dialog(False)
+
+        if not confirmed:
+            study_ctrl.refocus_now()
+            return
+
+        study_timer.stop()
+        study_elapsed_timer.stop()
+        completed_mins = study_ctrl.stop()
+        study_bar.set_locked(False)
+        study_bar.hide()
+
+        if completed_mins >= 1:
+            storage.record_focus_session(completed_mins)
+            stats_dlg = open_dialogs.get("stats")
+            if isinstance(stats_dlg, StatsDialog) and stats_dlg.isVisible():
+                stats_dlg.refresh()
+
+        window.set_study_mode(False)
+        tray.set_study_mode(False)
+        if study_saved.get("was_upset"):
+            mood_engine.trigger_upset()
+            window.physics.mood = Mood.UPSET
+            window.animator.mood = Mood.UPSET
+        if study_saved.get("click_through"):
+            window.set_click_through(True)
+        if study_saved.get("second_pet"):
+            friend.place_beside(window.physics.x, window.physics.y, float(window.width()), float(window.height()))
+            friend.start()
+        study_saved.clear()
+
+        msg_en = (
+            f"Study Mode finished — {completed_mins} min saved to Focus Statistics!"
+            if completed_mins >= 1
+            else "Study Mode exited. Welcome back!"
+        )
+        msg_bn = (
+            f"স্টাডি মোড শেষ — {completed_mins} মিনিট পরিসংখ্যানে সেভ হয়েছে!"
+            if completed_mins >= 1
+            else "স্টাডি মোড বন্ধ করা হয়েছে।"
+        )
+        say(BilingualLine(msg_en, msg_bn), duration_ms=6000)
+        QTimer.singleShot(300, flush_held_reminders)
+
+    study_bar.refocus_requested.connect(refocus_study_pdf)
+    study_bar.exit_requested.connect(request_exit_study_mode)
 
     monitor_timer = QTimer(app)
     monitor_timer.setInterval(5000)
@@ -807,7 +1043,7 @@ def main(argv: list[str] | None = None) -> int:
             reminders=reminders,
             open_todo_count=open_todos,
         )
-        if not cur_dnd:
+        if not cur_dnd and not study_ctrl.active:
             if is_summary_due(settings):
                 from datetime import date as _date
 
@@ -832,6 +1068,8 @@ def main(argv: list[str] | None = None) -> int:
                 window.physics.set_screens(collect_screen_rects())
                 window.move(int(round(window.physics.x)), int(round(window.physics.y)))
             elif ev.kind == "focus_done":
+                if study_ctrl.active:
+                    continue
                 try:
                     mins = int(ev.detail)
                 except ValueError:
@@ -845,6 +1083,8 @@ def main(argv: list[str] | None = None) -> int:
                 mood_engine.trigger_happy()
                 say(pick_line(FOCUS_BREAK_LINES, rng), rooster_sound="crow")
             elif ev.kind == "break_done":
+                if study_ctrl.active:
+                    continue
                 persist_focus_state()
                 window.set_focus_active(False)
                 tray.set_focus_active(False)
@@ -856,6 +1096,8 @@ def main(argv: list[str] | None = None) -> int:
             elif ev.kind == "posture_break":
                 say(pick_line(POSTURE_BREAK_LINES, rng))
             elif ev.kind == "todo_nudge":
+                if study_ctrl.active:
+                    continue
                 say(
                     BilingualLine(
                         f"Gentle nudge: you have {ev.detail} open task(s).",
@@ -867,6 +1109,8 @@ def main(argv: list[str] | None = None) -> int:
             elif ev.kind == "battery_full":
                 say(pick_line(BATTERY_FULL_LINES, rng), rooster_sound="crow")
             elif ev.kind == "app_comment":
+                if study_ctrl.active:
+                    continue
                 blocked = (ev.detail, ev.detail.removesuffix(".exe")) if ev.detail else ()
                 say(pick_app_comment(ev.detail, rng), blocked_terms=blocked)
             elif ev.kind == "reminder" and ev.reminder_id is not None:
@@ -896,7 +1140,7 @@ def main(argv: list[str] | None = None) -> int:
                 box.exec()
                 if open_btn is not None and box.clickedButton() is open_btn and info.url:
                     QDesktopServices.openUrl(QUrl(info.url))
-            elif not dnd_now():
+            elif not dnd_now() and not study_ctrl.active:
                 bubble.show_message(
                     f"Update available: v{info.latest_version} (you have v{info.current_version}). Open Settings to view.",
                     window.frameGeometry(),
@@ -919,7 +1163,13 @@ def main(argv: list[str] | None = None) -> int:
     tray.settings_requested.connect(open_settings)
     tray.focus_toggle_requested.connect(toggle_focus)
     tray.game_requested.connect(open_game)
+    tray.study_mode_requested.connect(start_study_mode)
+    tray.study_exit_requested.connect(request_exit_study_mode)
+    tray.study_refocus_requested.connect(refocus_study_pdf)
 
+    window.study_mode_requested.connect(start_study_mode)
+    window.study_exit_requested.connect(request_exit_study_mode)
+    window.study_refocus_requested.connect(refocus_study_pdf)
     window.reminders_requested.connect(lambda: open_settings(reminders_tab=True))
     window.todo_requested.connect(open_todo)
     window.stats_requested.connect(open_stats)
@@ -948,6 +1198,13 @@ def main(argv: list[str] | None = None) -> int:
     window.apology_dialog_requested.connect(open_apology_dialog)
 
     def quit_app() -> None:
+        if study_ctrl.active:
+            request_exit_study_mode()
+            return
+        study_timer.stop()
+        study_elapsed_timer.stop()
+        study_bar.set_locked(False)
+        study_bar.close()
         monitor_timer.stop()
         catch_timer.stop()
         walk_timer.stop()

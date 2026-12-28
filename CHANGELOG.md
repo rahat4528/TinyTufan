@@ -4,6 +4,9 @@ All notable changes to TinyTufan are documented here.
 
 ## [2.0.0-rc] - 2026-12-29
 
+### Added
+- **Dedicated Study Mode:** Separate launcher (`Start Study Mode...` in pet right-click & tray menus) that opens a `.pdf` in an installed standalone PDF reader (`SumatraPDF`, `Acrobat`, `Foxit`, `PDF-XChange`) or an isolated tabless `--app` browser window, or attaches to an open standalone PDF window (blocking regular multi-tab browsers). Keeps the PDF open & focused (reopening if closed, or prompting re-attach), locks all TinyTufan games/chat/menus/hotkeys, shows an unclosable floating Study Bar with timer & **Exit Study Mode** (Yes/No confirmation; records completed whole minutes to Focus Statistics), holds modal reminders until exit, and keeps the Deshi rooster perched in `FOCUSED` mood with water/eye/posture break bubbles.
+
 ### Fixed & Changed (QA Audit Remediation)
 - **P0 Startup Crash Fixed:** Removed undefined `OUTFITS` stub in `PetWindow` and added headless boot + settings save smoke tests (`tests/test_boot_smoke.py`).
 - **Rooster-Only Cleanup:** Deleted dead `tinytufan/pet/animation.py` (`CatAnimator`), unified mood/physics/interaction channels into `RoosterAnimator` and `RoosterPainter`, cleaned remaining cat wording in Bangla menu & docs, and aligned docs (`AUDIT.md`, `MANUAL_CHECKLIST.md`, `BLUEPRINT.md`, `ARCHITECTURE.md`, `docs/LICENSES.md`, `README.md`) to the Bangladeshi Deshi Rooster identity (`7 interactive moods + baseline content = 8 Mood states`, `64-bit Python 3.10–3.13`).

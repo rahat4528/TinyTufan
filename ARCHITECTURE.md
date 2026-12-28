@@ -35,7 +35,7 @@ flowchart LR
 | `tinytufan/app/` | Startup (`bootstrap.py`), logging & crash hooks, single-instance guard, autostart, global hotkey, check-only updater |
 | `tinytufan/pet/` | Bangladeshi Deshi rooster drawing (`rooster_painter.py`), animation (`rooster_animation.py`), physics, moods, dialogue lines, festivals, edge climbing |
 | `tinytufan/ui/` | Pet window, companion friend pet, speech bubble, tray icon, Settings, First-Run Guide, games, To-Do, Deadlines, Stats, AI Chat |
-| `tinytufan/features/` | Scheduler, Do Not Disturb, Deadlines countdown, Daily Summary, optional Gemini AI chat client |
+| `tinytufan/features/` | Scheduler, dedicated Study Mode focus guard (`study_mode.py`), Do Not Disturb, Deadlines countdown, Daily Summary, optional Gemini AI chat client |
 | `tinytufan/monitors/` | Battery & active process name (`system.py`), geometry-only window tops (`window_tops.py`) |
 | `tinytufan/voice/` | Threaded speech engine, SAPI & Azure REST adapters, audio cache, Push-to-Talk WAV recorder |
 | `tinytufan/games/` | Pure-Python logic for Rock Paper Scissors, Guess My Number, and Catch Me |

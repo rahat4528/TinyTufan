@@ -51,7 +51,7 @@ cd TinyTufan
 ## Key Features
 
 - **Natural Rooster Behavior:** Idle (head turns, blinking, feather ruffle), Walk (1 head bob per step), Forage (scratches + deep pecks), Crow (stand tall, flap, chest out, neck stretch, beak synced to audio), React, plus dragging, perching, gravity, tumbling & persistent `upset` until apology (`Say sorry` or type `sorry` / `দুঃখিত`).
-- **Productivity:** Focus Timer (25/5 adjustable, persistent), Daily & Weekly stats, Reminders (one-time/daily/weekly + snooze 5/10/30m), To-Do List, **Exams & Deadlines** (7/3/1/0-day nudges), **Do Not Disturb** (manual + quiet hours holding reminders), **Daily Summary**, coordinated water/eye/posture breaks, battery alerts, and app comments w/ ignore list.
+- **Productivity:** **Study Mode** (locks menus/games, keeps an external standalone PDF reader or tabless `--app` window focused with an unclosable Study Bar, Yes/No Exit confirmation, and perched Focused rooster with break reminders), Focus Timer (25/5 adjustable, persistent), Daily & Weekly stats, Reminders (one-time/daily/weekly + snooze 5/10/30m), To-Do List, **Exams & Deadlines** (7/3/1/0-day nudges), **Do Not Disturb** (manual + quiet hours holding reminders), **Daily Summary**, coordinated water/eye/posture breaks, battery alerts, and app comments w/ ignore list.
 - **Safety & Privacy:** Secret-free **Backup & Restore** (auto-saves current data before restore), damaged-settings repair, rotating logs, **Reduced motion**, and optional DPAPI-encrypted API keys (never committed or bundled).
 - **Games:** Rock Paper Scissors, Guess My Number (1–100), and 30-second Catch Me!.
 

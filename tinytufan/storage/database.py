@@ -113,6 +113,8 @@ class AppSettings:
     reduced_motion: bool = False       # Calms animations for comfort
     start_with_windows: bool = False
     is_upset: bool = False
+    study_last_pdf_path: str = ""      # Last PDF opened in dedicated Study Mode
+    study_reader_exe: str = ""         # Optional custom PDF reader exe for Study Mode
 
 
 @dataclass(frozen=True)
