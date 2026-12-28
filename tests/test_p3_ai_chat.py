@@ -121,10 +121,13 @@ def test_gemini_key_redacted_and_dpapi_persisted(tmp_path) -> None:
         assert loaded.gemini_model == "gemini-3.5-flash-lite"
 
         # Verify raw SQLite value is NOT plaintext on Windows (DPAPI encrypted)
+        import sys
+
         raw_val = storage._conn.execute(
             "SELECT value FROM settings WHERE key='gemini_api_key'"
         ).fetchone()[0]
-        assert raw_val.startswith("dpapi:")
+        if sys.platform == "win32":
+            assert raw_val.startswith("dpapi:")
 
         dlg = SettingsWindow(storage, loaded)
         collected = dlg._collect_settings()

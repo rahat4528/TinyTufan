@@ -382,6 +382,14 @@ class Storage:
         if data["skin"] != "deshi_rooster":
             data["skin"] = "deshi_rooster"
 
+        reg = str(data.get("azure_speech_region", "")).strip().lower()
+        if reg and (not reg.isascii() or not reg.isalnum() or not (2 <= len(reg) <= 32)):
+            data["azure_speech_region"] = ""
+            repaired.append("azure_speech_region")
+            logger.warning("Cleared invalid azure_speech_region setting.")
+        else:
+            data["azure_speech_region"] = reg
+
         self.repaired_settings = sorted(set(repaired))
         return AppSettings(**data)
 

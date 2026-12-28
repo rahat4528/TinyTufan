@@ -6,6 +6,7 @@ import array
 import io
 import logging
 import queue
+import re
 import sys
 import tempfile
 import threading
@@ -75,6 +76,15 @@ def scale_pcm_wav_volume(wav_data: bytes, volume: int) -> bytes:
         return wav_data
 
 
+_AZURE_REGION_RE = re.compile(r"^[a-z0-9]{2,32}$")
+
+
+def is_valid_azure_region(region: str) -> bool:
+    """Strictly validate Azure Speech region slug to prevent host/URL injection."""
+    clean = region.strip().lower()
+    return not clean or bool(_AZURE_REGION_RE.match(clean))
+
+
 def synthesize_azure_bangla(
     text: str,
     api_key: str,
@@ -87,6 +97,9 @@ def synthesize_azure_bangla(
     key = api_key.strip()
     reg = region.strip().lower()
     if not key or not reg or not text.strip():
+        return None
+    if not _AZURE_REGION_RE.match(reg):
+        logger.warning("Rejected invalid Azure Speech region format.")
         return None
 
     url = f"https://{reg}.tts.speech.microsoft.com/cognitiveservices/v1"

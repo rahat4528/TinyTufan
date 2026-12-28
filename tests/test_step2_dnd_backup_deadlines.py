@@ -67,6 +67,14 @@ def test_backup_excludes_keys_validates_and_saves_before_restore(tmp_path) -> No
         with pytest.raises(BackupError):
             restore_backup(storage, bad)
 
+        # Crafted Azure region host injection rejected safely
+        evil = tmp_path / "evil.json"
+        evil_payload = json.loads(backup_file.read_text(encoding="utf-8"))
+        evil_payload["settings"]["azure_speech_region"] = "evil.example.com/x?y="
+        evil.write_text(json.dumps(evil_payload), encoding="utf-8")
+        with pytest.raises(BackupError, match="azure_speech_region"):
+            restore_backup(storage, evil)
+
         # Mutate DB, then restore -> current data auto-saved AND local API keys preserved!
         storage.add_todo("New task before restore")
         safety = restore_backup(storage, backup_file, safety_dir=tmp_path)
