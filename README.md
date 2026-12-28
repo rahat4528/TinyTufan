@@ -20,10 +20,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [CHANGELOG.md](CHANGELOG.md), [BLUEPRINT
 ## Quick Start (Simple & Fast)
 
 ### Option 1 — Portable ZIP (No Python Needed)
-1. Download **`TinyTufan-v1.1.0-Windows-Portable.zip`** from **Releases**.
-2. Unzip anywhere.
-3. Double-click **`install.bat`** (creates Desktop & Start Menu shortcuts; no admin rights needed).
-   - *(Unsigned app notice: Windows SmartScreen may show **More info → Run anyway**.)*
+> *Note:* The older `v1.1.0` ZIP on GitHub Releases predates the Deshi Rooster-only refactor. Until a new `v2.0.0` release is published, use **Option 2** (running from source) or run `.\install.bat` after cloning to build the latest Deshi Rooster edition locally.
 
 ### Option 2 — Direct from GitHub (3 Commands)
 Requires **Python 3.10+** (`winget install Python.Python.3.12` if missing):
@@ -32,7 +29,7 @@ git clone https://github.com/rahat4528/TinyTufan.git
 cd TinyTufan
 .\run.bat
 ```
-`run.bat` sets up `.venv`, installs compact dependencies (~85 MB using `PySide6-Essentials`), and launches the rooster.
+`run.bat` sets up `.venv`, installs compact dependencies (~85 MB download, ~279 MB installed on disk, using `PySide6-Essentials`), and launches the rooster.
 
 ## Real Rooster Sounds & Optional Real Photo
 

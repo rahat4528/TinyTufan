@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import base64
+import logging
 import sys
 
 _PREFIX = "dpapi:"
+logger = logging.getLogger("tinytufan.secrets")
 
 
 def protect_secret(plaintext: str) -> str:
@@ -20,6 +22,7 @@ def protect_secret(plaintext: str) -> str:
     if clean.startswith(_PREFIX):
         return clean
     if sys.platform != "win32":
+        logger.warning("DPAPI is unavailable on non-Windows; secret cannot be encrypted at rest.")
         return clean
     try:
         import win32crypt
@@ -33,7 +36,8 @@ def protect_secret(plaintext: str) -> str:
             0,
         )
         return _PREFIX + base64.b64encode(blob).decode("ascii")
-    except Exception:
+    except Exception as exc:
+        logger.warning("DPAPI encryption failed (%s); storing secret unprotected.", type(exc).__name__)
         return clean
 
 

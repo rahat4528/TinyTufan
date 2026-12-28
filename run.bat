@@ -12,9 +12,17 @@ set "VENV_PYW=%VENV_DIR%\Scripts\pythonw.exe"
 set "REQ_FILE=requirements.txt"
 set "REQ_STAMP=%VENV_DIR%\.deps_installed"
 
-if exist "%VENV_PY%" goto check_deps
+if not exist "%VENV_PY%" goto create_venv
+"%VENV_PY%" -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] <= (3,14) else 1)" >nul 2>&1
+if not errorlevel 1 goto check_deps
 
-echo [1/3] Looking for Python 3.10+...
+echo [TinyTufan] Existing .venv is stale or incompatible with Python 3.10-3.14.
+set /p "REBUILD=Delete and rebuild .venv now? (Y/N): "
+if /i not "%REBUILD%"=="Y" exit /b 1
+rmdir /s /q "%VENV_DIR%"
+
+:create_venv
+echo [1/3] Looking for Python 3.10-3.13...
 set "SYS_PY="
 where py >nul 2>&1
 if not errorlevel 1 (
@@ -57,7 +65,8 @@ echo [2/3] Dependencies ready.
 goto launch_app
 
 :install_deps
-echo [2/3] Installing TinyTufan dependencies - about 85 MB, first time only...
+echo [2/3] Installing TinyTufan dependencies - about 85 MB download, first time only...
+"%VENV_PY%" -m pip install --upgrade pip --disable-pip-version-check >nul 2>&1
 "%VENV_PY%" -m pip install --disable-pip-version-check -r "%REQ_FILE%"
 if errorlevel 1 (
     echo.

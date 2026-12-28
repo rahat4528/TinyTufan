@@ -34,3 +34,8 @@ secrets.json
 Thumbs.db
 desktop.ini
 *.log
+
+# Personal photos and user-supplied licensed rooster audio
+rooster-photo.png
+assets/rooster-photo.png
+rooster-sounds/*.wav

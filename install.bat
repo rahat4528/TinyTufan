@@ -12,19 +12,19 @@ set "SCRIPT_DIR=%~dp0"
 if "%SCRIPT_DIR:~-1%"=="\" set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 set "SOURCE_DIR="
 
-if exist "%SCRIPT_DIR%\TinyTufan.exe" (
-    echo [TinyTufan] Found portable build beside install.bat.
+if exist "%SCRIPT_DIR%\TinyTufan.exe" if exist "%SCRIPT_DIR%\_internal" (
+    echo [TinyTufan] Found verified portable build beside install.bat.
     set "SOURCE_DIR=%SCRIPT_DIR%"
     goto do_install
 )
-if exist "%SCRIPT_DIR%\dist\TinyTufan\TinyTufan.exe" (
+if exist "%SCRIPT_DIR%\dist\TinyTufan\TinyTufan.exe" if exist "%SCRIPT_DIR%\dist\TinyTufan\_internal" (
     echo [TinyTufan] Found built app in dist\TinyTufan.
     set "SOURCE_DIR=%SCRIPT_DIR%\dist\TinyTufan"
     goto do_install
 )
 
-echo [TinyTufan] No prebuilt TinyTufan.exe found - building from source first...
-echo   Tip: To skip building, download TinyTufan-Windows-Portable.zip from GitHub Releases.
+echo [TinyTufan] No verified portable build found - building from source first...
+echo   Tip: To skip building, download the latest portable ZIP from GitHub Releases.
 call "%SCRIPT_DIR%\build.bat"
 if errorlevel 1 (
     echo.
@@ -44,14 +44,21 @@ timeout /t 1 /nobreak >nul 2>&1
 echo [TinyTufan] Installing to "%INSTALL_DIR%"...
 if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"
 
-if /i "%SOURCE_DIR%"=="%INSTALL_DIR%" goto skip_copy
-robocopy "%SOURCE_DIR%" "%INSTALL_DIR%" /E /IS /IT /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
+if /i "%SOURCE_DIR%"=="%INSTALL_DIR%" goto verify_exe
+robocopy "%SOURCE_DIR%" "%INSTALL_DIR%" /E /IS /IT /XD .venv .git __pycache__ build dist /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
 if errorlevel 8 (
     echo [TinyTufan] Failed to copy files. Close TinyTufan and try again.
     if "%AUTO_YES%"=="0" pause
     exit /b 1
 )
-:skip_copy
+
+:verify_exe
+if not exist "%INSTALL_DIR%\TinyTufan.exe" (
+    echo [TinyTufan] Install verification failed: TinyTufan.exe missing in "%INSTALL_DIR%".
+    if "%AUTO_YES%"=="0" pause
+    exit /b 1
+)
+echo TinyTufan>"%INSTALL_DIR%\.tinytufan_install"
 
 if exist "%SCRIPT_DIR%\uninstall.bat" (
     if /i not "%SCRIPT_DIR%"=="%INSTALL_DIR%" (
@@ -60,15 +67,9 @@ if exist "%SCRIPT_DIR%\uninstall.bat" (
 )
 
 echo [TinyTufan] Creating Desktop and Start Menu shortcuts...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ws=New-Object -ComObject WScript.Shell; $target=Join-Path $env:LOCALAPPDATA 'TinyTufan\TinyTufan.exe'; $wd=Join-Path $env:LOCALAPPDATA 'TinyTufan'; $desk=Join-Path ([Environment]::GetFolderPath('Desktop')) 'TinyTufan.lnk'; $s1=$ws.CreateShortcut($desk); $s1.TargetPath=$target; $s1.WorkingDirectory=$wd; $s1.Description='TinyTufan Desktop Pet'; $s1.Save(); $menu=Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\TinyTufan.lnk'; $s2=$ws.CreateShortcut($menu); $s2.TargetPath=$target; $s2.WorkingDirectory=$wd; $s2.Description='TinyTufan Desktop Pet'; $s2.Save()"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ws=New-Object -ComObject WScript.Shell; $target=Join-Path $env:LOCALAPPDATA 'TinyTufan\TinyTufan.exe'; $wd=Join-Path $env:LOCALAPPDATA 'TinyTufan'; $desk=Join-Path ([Environment]::GetFolderPath('Desktop')) 'TinyTufan.lnk'; $s1=$ws.CreateShortcut($desk); $s1.TargetPath=$target; $s1.WorkingDirectory=$wd; $s1.Description='TinyTufan Deshi Rooster Desktop Pet'; $s1.Save(); $menu=Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\TinyTufan.lnk'; $s2=$ws.CreateShortcut($menu); $s2.TargetPath=$target; $s2.WorkingDirectory=$wd; $s2.Description='TinyTufan Deshi Rooster Desktop Pet'; $s2.Save()"
 if errorlevel 1 (
-    echo [TinyTufan] Installed files, but shortcut creation failed.
-) else (
-    echo [TinyTufan] Shortcuts created on Desktop and Start Menu.
-)
-
-if not exist "%INSTALL_DIR%\TinyTufan.exe" (
-    echo [TinyTufan] Install verification failed: TinyTufan.exe missing in "%INSTALL_DIR%".
+    echo [TinyTufan] Failed to create shortcuts.
     if "%AUTO_YES%"=="0" pause
     exit /b 1
 )
