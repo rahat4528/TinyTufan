@@ -54,6 +54,7 @@ echo [3/3] Building portable dist\TinyTufan\TinyTufan.exe (~1 minute)...
     --windowed ^
     --onedir ^
     --name TinyTufan ^
+    --icon assets\tinytufan.ico ^
     --exclude-module PySide6.QtWebEngineCore ^
     --exclude-module PySide6.QtWebEngineWidgets ^
     --exclude-module PySide6.QtPdf ^
