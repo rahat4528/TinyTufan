@@ -890,7 +890,7 @@ def main(argv: list[str] | None = None) -> int:
                 box.exec()
                 if open_btn is not None and box.clickedButton() is open_btn and info.url:
                     QDesktopServices.openUrl(QUrl(info.url))
-            else:
+            elif not dnd_now():
                 bubble.show_message(
                     f"Update available: v{info.latest_version} (you have v{info.current_version}). Open Settings to view.",
                     window.frameGeometry(),

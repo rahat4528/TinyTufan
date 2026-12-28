@@ -173,10 +173,15 @@ class SettingsWindow(QDialog):
         cluck_n = len(mgr.list_clips("cluck"))
         alarm_n = len(mgr.list_clips("alarm"))
 
+        byo_note = (
+            " (<b>bring-your-own</b>; no WAV files shipped by default)"
+            if (crow_n + cluck_n + alarm_n) == 0
+            else ""
+        )
         status_msg = (
-            f"<b>Real Rooster WAVs found:</b> {crow_n} crow, {cluck_n} cluck, {alarm_n} alarm.<br>"
+            f"<b>Real Rooster WAVs found:</b> {crow_n} crow, {cluck_n} cluck, {alarm_n} alarm{byo_note}.<br>"
             "No synthetic, AI, or cartoon sounds are ever used. "
-            "Drop <code>crow_1..5.wav</code>, <code>cluck_1..2.wav</code>, and <code>alarm_1..2.wav</code> "
+            "Drop your own <code>crow_1..5.wav</code>, <code>cluck_1..2.wav</code>, and <code>alarm_1..2.wav</code> "
             f"into:<br><code>{sounds_dir}</code>"
         )
         status_lbl = QLabel(status_msg, tab)
