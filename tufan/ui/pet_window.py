@@ -70,7 +70,9 @@ class PetWindow(QWidget):
     study_exit_requested = Signal()
     study_refocus_requested = Signal()
 
-    FRAME_INTERVAL_MS = 33  # ~30 FPS (smooth animation with much lower idle CPU)
+    FRAME_INTERVAL_MS = 33        # ~30 FPS during drag, fall, bounce, tumble, crow, feed, pet, or hop
+    IDLE_FRAME_INTERVAL_MS = 100  # 10 FPS when calmly perched idle (cuts idle CPU ~3x)
+    CALM_FRAME_INTERVAL_MS = 160  # ~6 FPS in reduced motion, sleepy mood, or Study Mode
 
     def __init__(
         self,
@@ -278,7 +280,29 @@ class PetWindow(QWidget):
 
     def set_reduced_motion(self, enabled: bool) -> None:
         self._animator.reduced_motion = bool(enabled)
-        self._timer.setInterval(66 if enabled else self.FRAME_INTERVAL_MS)
+        self._sync_frame_interval(self._physics.state, self._physics.mood)
+
+    def _sync_frame_interval(self, state: PetState, mood: Mood) -> None:
+        """Throttle repaints smoothly when idle-perched; stay at 30 FPS for active motion."""
+        busy = (
+            self._dragging
+            or self._catch_active
+            or self._hop_target is not None
+            or self._rooster_crow_clip is not None
+            or state != PetState.PERCHED
+            or abs(self._climb_tilt_deg) > 0.01
+            or mood in (Mood.EXCITED, Mood.DIZZY)
+        )
+        if self._animator.reduced_motion:
+            target_ms = self.CALM_FRAME_INTERVAL_MS if not busy else 66
+        elif busy:
+            target_ms = self.FRAME_INTERVAL_MS
+        elif self._study_mode or mood == Mood.SLEEPY:
+            target_ms = self.CALM_FRAME_INTERVAL_MS
+        else:
+            target_ms = self.IDLE_FRAME_INTERVAL_MS
+        if self._timer.interval() != target_ms:
+            self._timer.setInterval(target_ms)
 
     def _connect_screen_signals(self) -> None:
         app = QGuiApplication.instance()
@@ -387,6 +411,7 @@ class PetWindow(QWidget):
             if env_val is None:
                 self._rooster_crow_clip = None
         self._frame = self._animator.advance(dt, rotation_deg=rotation)
+        self._sync_frame_interval(snap.state, active_mood)
         target_pos = QPoint(int(round(snap.x)), int(round(snap.y)))
         if self.pos() != target_pos:
             self.move(target_pos)

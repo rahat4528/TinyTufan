@@ -119,7 +119,7 @@ class AiChatDialog(QDialog):
         from PySide6.QtWidgets import QCheckBox
 
         self._wake_cb = QCheckBox(
-            'Optional "Hey Tufan" wake word (off by default — requires local wake-word engine, not bundled)',
+            '"Hey Tufan" wake word — Not available yet (no background listener)',
             self,
         )
         self._wake_cb.setEnabled(False)

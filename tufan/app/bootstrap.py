@@ -41,7 +41,7 @@ from tufan.features.startup_briefing import (
 )
 from tufan.features.study_mode import StudyModeController, WindowCandidate
 from tufan.games.logic import CatchMeGame, dodge_position
-from tufan.monitors.eye_tracker import IdleStareMonitor, WebcamEyeTracker
+from tufan.monitors.eye_tracker import IdleStareMonitor, WebcamEyeTracker, is_opencv_available
 from tufan.monitors.system import read_active_process_name, read_battery_status
 from tufan.monitors.window_tops import WindowWalker, list_visible_window_tops
 from tufan.pet.dialogue import (
@@ -142,6 +142,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     migrate_legacy_data()
     migrate_legacy_autostart()
+    if sys.platform == "win32" and __import__("os").environ.get("QT_QPA_PLATFORM") != "offscreen":
+        try:
+            from tufan.features.reels_native_host import register_default_chrome_native_host
+
+            register_default_chrome_native_host()
+        except Exception:
+            pass
     install_crash_hooks(
         on_error=lambda summary, path: notice_bridge.crash_notice.emit(summary, str(path))
     )
@@ -572,6 +579,10 @@ def main(argv: list[str] | None = None) -> int:
         eye_tracker.set_threshold(float(settings.eye_stare_seconds))
         idle_stare_monitor.set_threshold(float(settings.eye_stare_seconds))
         if settings.eye_tracking_enabled:
+            if not is_opencv_available():
+                eye_tracker.stop()
+                cam_indicator.hide()
+                return
             ok, msg = eye_tracker.start()
             if not ok and notify_on_fail:
                 QMessageBox.information(window, "Screen-Staring Monitor", msg)

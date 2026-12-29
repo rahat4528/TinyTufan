@@ -99,6 +99,14 @@ if exist "rooster-sounds" (
     )
 )
 
+if exist "extensions\tufan_reels_chrome" (
+    robocopy "extensions\tufan_reels_chrome" "dist\Tufan\extensions\tufan_reels_chrome" /E /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
+    if errorlevel 8 (
+        echo [Tufan] Failed to copy Reels Chrome extension into dist\Tufan\extensions\tufan_reels_chrome.
+        exit /b 1
+    )
+)
+
 echo [4/4] Packaging dist\Tufan-portable.zip...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; if (Test-Path 'dist\Tufan-portable.zip') { Remove-Item -Force 'dist\Tufan-portable.zip' }; Compress-Archive -Path 'dist\Tufan' -DestinationPath 'dist\Tufan-portable.zip' -Force"
 if errorlevel 1 (

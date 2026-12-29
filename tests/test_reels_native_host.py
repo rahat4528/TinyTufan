@@ -112,14 +112,22 @@ def test_native_messaging_stdio_protocol_pause_and_manifest(tmp_path: Path) -> N
     assert manifest["type"] == "stdio"
     assert manifest["allowed_origins"] == [f"chrome-extension://{valid_id}/"]
 
-    # Extension manifest stays scoped to instagram.com with nativeMessaging only
+    # Extension manifest stays scoped to instagram.com with nativeMessaging only and fixed key/ID
     ext_manifest = json.loads(
         (Path(__file__).resolve().parent.parent / "extensions" / "tufan_reels_chrome" / "manifest.json").read_text(
             encoding="utf-8"
         )
     )
+    from tufan.features.reels_native_host import (
+        FIXED_CHROME_EXTENSION_ID,
+        derive_extension_id_from_key,
+        unregister_chrome_native_host,
+    )
+
     assert ext_manifest["permissions"] == ["nativeMessaging"]
     assert ext_manifest["host_permissions"] == ["*://*.instagram.com/*"]
+    assert derive_extension_id_from_key(ext_manifest["key"]) == FIXED_CHROME_EXTENSION_ID
+    assert unregister_chrome_native_host(output_dir=tmp_path / "nh") in (True, False)
 
 
 def test_reels_dialog_shows_not_connected_connected_and_pause(qtbot, tmp_path: Path) -> None:

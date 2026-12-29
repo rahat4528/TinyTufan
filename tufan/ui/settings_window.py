@@ -368,20 +368,33 @@ class SettingsWindow(QDialog):
         self._reels_hotkey_combo.setPlaceholderText("Ctrl+Alt+R")
         form.addRow(self._reels_hotkey_enabled, self._reels_hotkey_combo)
 
-        self._eye_tracking_enabled = QCheckBox(
-            "Screen-staring alert (opt-in, off by default; 20 s look-away resets)", tab
+        cv_ready = is_opencv_available()
+        label_txt = (
+            "Screen-staring reminder (local webcam + mouse/keyboard fallback; 20 s away resets)"
+            if cv_ready
+            else "Screen-staring reminder (estimates from mouse/keyboard activity; no camera)"
         )
+        self._eye_tracking_enabled = QCheckBox(label_txt, tab)
         self._eye_tracking_enabled.toggled.connect(self._on_eye_tracking_toggled)
         self._eye_stare_sec = QSpinBox(tab)
         self._eye_stare_sec.setRange(15, 10800)
         self._eye_stare_sec.setSuffix(" s")
         form.addRow(self._eye_tracking_enabled, self._eye_stare_sec)
 
-        cv_ready = is_opencv_available()
-        eye_status_text = (
-            "Webcam add-on detected. Video stays 100% local (no images saved/uploaded). Note: glasses or dim lighting can reduce accuracy; falls back to Windows idle timer if camera unavailable."
+        self._camera_mode_status = QCheckBox(
+            "Camera mode: Available locally (consent required)"
             if cv_ready
-            else "No webcam add-on installed — uses no-camera Windows idle timer (GetLastInputInfo, never logs keys). Optional webcam support: pip install opencv-python."
+            else "Camera mode: Disabled (OpenCV not included in this build)",
+            tab,
+        )
+        self._camera_mode_status.setEnabled(False)
+        self._camera_mode_status.setChecked(False)
+        form.addRow(self._camera_mode_status)
+
+        eye_status_text = (
+            "Webcam frames stay 100% local (no images saved/uploaded). Note: glasses or dim lighting can reduce accuracy; full-screen video does not reset the timer."
+            if cv_ready
+            else "Without a camera, Tufan estimates screen time from mouse and keyboard activity (never logs keys). Watching full-screen video/presentation does not reset the timer."
         )
         self._eye_tracking_note = QLabel(eye_status_text, tab)
         self._eye_tracking_note.setWordWrap(True)
@@ -636,17 +649,27 @@ class SettingsWindow(QDialog):
     def _on_eye_tracking_toggled(self, checked: bool) -> None:
         if not checked:
             return
-        msg = (
-            "Screen-staring detection is 100% local.\n\n"
-            "• If opencv-python and a webcam are available, frames are checked in memory only — "
-            "no images or video are ever saved or sent online. A red CAM ON indicator lets you turn it off in one click.\n"
-            "• Glasses or low light may reduce camera accuracy.\n"
-            "• Without a camera, Tufan uses Windows idle time (GetLastInputInfo) and never logs keys.\n\n"
-            "Enable screen-staring detection?"
-        )
+        if is_opencv_available():
+            msg = (
+                "Local webcam screen-staring detection is 100% local.\n\n"
+                "• Frames are checked in memory only — no images or video are ever saved or sent online.\n"
+                "• A red CAM ON indicator lets you turn it off in one click.\n"
+                "• Glasses or low light may reduce accuracy.\n"
+                "• Without a camera, Tufan estimates from mouse/keyboard activity (never logs keys).\n\n"
+                "Enable screen-staring detection?"
+            )
+            title = "Enable Camera Screen-Staring Detection?"
+        else:
+            msg = (
+                "Camera mode is disabled because OpenCV is not included in this build.\n\n"
+                "Tufan will estimate screen time from mouse and keyboard activity only (never logs keys). "
+                "Full-screen video or presentation playback does not reset the timer.\n\n"
+                "Enable screen-staring reminder?"
+            )
+            title = "Enable Screen-Staring Reminder?"
         ans = QMessageBox.question(
             self,
-            "Enable Screen-Staring Detection?",
+            title,
             msg,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,

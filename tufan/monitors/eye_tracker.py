@@ -43,6 +43,19 @@ def read_windows_idle_seconds() -> float | None:
         return None
 
 
+def is_fullscreen_video_or_media_active() -> bool:
+    """Return True if Windows reports full-screen app/video/presentation mode (zero titles/screenshots)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        state = ctypes.c_int(0)
+        hr = ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
+        # 2=QUNS_BUSY (full-screen app), 3=QUNS_RUNNING_D3D_FULL_SCREEN, 4=QUNS_PRESENTATION_MODE
+        return hr == 0 and state.value in (2, 3, 4)
+    except Exception:
+        return False
+
+
 class StareDetectorStateMachine:
     """Tracks continuous screen-gaze duration (default: 20 min threshold, 20 s look-away reset)."""
 
@@ -92,13 +105,18 @@ class StareDetectorStateMachine:
 
 
 class IdleStareMonitor:
-    """No-camera fallback using Windows idle time (GetLastInputInfo; never logs keys)."""
+    """No-camera fallback estimating from mouse/keyboard activity (never logs keys).
+
+    Does not reset just because a full-screen video or presentation plays without
+    mouse/keyboard movement.
+    """
 
     def __init__(
         self,
         threshold_seconds: float = 1200.0,
         reset_grace_seconds: float = 20.0,
         idle_reader: Callable[[], float | None] = read_windows_idle_seconds,
+        video_playing_fn: Callable[[], bool] = is_fullscreen_video_or_media_active,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._detector = StareDetectorStateMachine(
@@ -106,6 +124,7 @@ class IdleStareMonitor:
             reset_grace_seconds=reset_grace_seconds,
         )
         self._idle_reader = idle_reader
+        self._video_playing_fn = video_playing_fn
         self._clock = clock
 
     def set_threshold(self, seconds: float) -> None:
@@ -115,7 +134,9 @@ class IdleStareMonitor:
         self._detector.reset()
 
     def poll(self) -> tuple[bool, float]:
-        """Poll idle status; return (should_alert, threshold_seconds)."""
+        """Poll activity & full-screen video state; return (should_alert, threshold_seconds)."""
+        if self._video_playing_fn():
+            return self._detector.update(True, self._clock()), self._detector.threshold_seconds
         idle_s = self._idle_reader()
         if idle_s is None:
             return False, self._detector.threshold_seconds
@@ -179,7 +200,7 @@ class WebcamEyeTracker:
         if self.is_running:
             return True, self.status
         if self._cv2_loader is None and not is_opencv_available():
-            msg = "Optional add-on not installed (run: pip install opencv-python). Using no-camera idle timer."
+            msg = "Camera mode disabled — OpenCV (opencv-python) is not included in this build. Estimating from mouse and keyboard activity."
             self._set_status(msg, camera_active=False)
             return False, msg
 

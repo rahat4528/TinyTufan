@@ -56,6 +56,7 @@ def test_ai_chat_dialog_routes_offline_command_without_api_key(qtbot) -> None:
     qtbot.addWidget(dlg)
     assert dlg._wake_cb.isChecked() is False
     assert dlg._wake_cb.isEnabled() is False
+    assert "Not available yet" in dlg._wake_cb.text()
     assert "Mic: Off" in dlg._mic_indicator.text()
     assert "store=false" in dlg._privacy.text()
 

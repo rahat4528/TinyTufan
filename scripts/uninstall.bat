@@ -64,10 +64,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$dir=[IO.Path]::GetFullP
 timeout /t 1 /nobreak >nul 2>&1
 
 if not "%TUFAN_TEST_SKIP_RUN_KEY%"=="1" (
-    echo [Tufan] Removing startup entries...
+    echo [Tufan] Removing startup and Chrome native host entries...
     reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "Tufan" /f >nul 2>&1
     reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "TinyTufan" /f >nul 2>&1
+    reg delete "HKCU\Software\Google\Chrome\NativeMessagingHosts\com.tufan.reels" /f >nul 2>&1
 )
+if exist "%DATA_DIR%\native_host" rmdir /s /q "%DATA_DIR%\native_host"
 
 echo [Tufan] Removing shortcuts...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$dDir=if ($env:TUFAN_TEST_DESKTOP_DIR) { $env:TUFAN_TEST_DESKTOP_DIR } else { [Environment]::GetFolderPath('Desktop') }; $mDir=Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'; foreach ($lnk in @('Tufan.lnk','TinyTufan.lnk')) { $p1=Join-Path $dDir $lnk; if (Test-Path -LiteralPath $p1) { Remove-Item -Force -LiteralPath $p1 }; $p2=Join-Path $mDir $lnk; if (Test-Path -LiteralPath $p2) { Remove-Item -Force -LiteralPath $p2 } }" <nul
