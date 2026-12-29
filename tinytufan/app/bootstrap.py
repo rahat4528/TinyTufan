@@ -67,6 +67,7 @@ from tinytufan.ui.study_mode_ui import (
     StudyLauncherDialog,
     confirm_exit_study_mode,
     format_elapsed,
+    prompt_study_target_reached,
 )
 from tinytufan.ui.theme import bring_dialog_to_front
 from tinytufan.ui.todo_dialog import TodoDialog
@@ -829,8 +830,32 @@ def main(argv: list[str] | None = None) -> int:
     study_elapsed_timer.setInterval(1000)
 
     def _update_study_bar() -> None:
-        if study_ctrl.active:
-            study_bar.set_elapsed(study_ctrl.elapsed_seconds(), study_ctrl.refocus_count)
+        if not study_ctrl.active:
+            return
+        study_bar.set_elapsed(
+            study_ctrl.elapsed_seconds(),
+            study_ctrl.refocus_count,
+            remaining_seconds=study_ctrl.remaining_seconds(),
+        )
+        if study_ctrl.poll_target_reached():
+            target_mins = study_ctrl.target_duration_minutes
+            study_ctrl.allow_own_dialog(True)
+            try:
+                choice = prompt_study_target_reached(study_bar, target_mins, dark_mode=settings.dark_mode)
+            finally:
+                study_ctrl.allow_own_dialog(False)
+            if choice == "exit":
+                _complete_exit_study_mode()
+            elif choice == "extend":
+                study_ctrl.extend_target_minutes(15)
+                study_bar.set_elapsed(
+                    study_ctrl.elapsed_seconds(),
+                    study_ctrl.refocus_count,
+                    remaining_seconds=study_ctrl.remaining_seconds(),
+                )
+            else:
+                study_ctrl.clear_target_duration()
+                study_bar.set_elapsed(study_ctrl.elapsed_seconds(), study_ctrl.refocus_count)
 
     def _prompt_study_reattach() -> None:
         study_ctrl.allow_own_dialog(True)
@@ -886,6 +911,8 @@ def main(argv: list[str] | None = None) -> int:
             study_bar.show_status_hint("Keeping PDF open...")
             study_ctrl.reopen_target_pdf()
         elif action.kind == "prompt_reattach":
+            if action.reason == "reopen_limit":
+                study_bar.show_status_hint("Reader closed repeatedly — pick a valid PDF or Exit")
             _prompt_study_reattach()
 
     study_timer.timeout.connect(study_guard_tick)
@@ -899,6 +926,7 @@ def main(argv: list[str] | None = None) -> int:
             study_ctrl,
             last_pdf_path=settings.study_last_pdf_path,
             last_reader_exe=settings.study_reader_exe,
+            default_duration_minutes=settings.study_default_minutes,
             dark_mode=settings.dark_mode,
             parent=window,
         )
@@ -909,12 +937,19 @@ def main(argv: list[str] | None = None) -> int:
         try:
             if res[0] == "file":
                 pdf_p, reader_p = str(res[1]), str(res[2])
-                target = study_ctrl.start_with_file(pdf_p, reader_exe=reader_p or None)
+                dur_m = int(res[3]) if len(res) > 3 else 0
+                target = study_ctrl.start_with_file(
+                    pdf_p, reader_exe=reader_p or None, duration_minutes=dur_m
+                )
                 settings.study_last_pdf_path = pdf_p
                 settings.study_reader_exe = reader_p
+                settings.study_default_minutes = dur_m
                 storage.save_settings(settings)
             elif res[0] == "window" and isinstance(res[1], WindowCandidate):
-                target = study_ctrl.start_with_window(res[1])
+                dur_m = int(res[2]) if len(res) > 2 else 0
+                target = study_ctrl.start_with_window(res[1], duration_minutes=dur_m)
+                settings.study_default_minutes = dur_m
+                storage.save_settings(settings)
             else:
                 return
         except Exception as exc:
@@ -948,7 +983,7 @@ def main(argv: list[str] | None = None) -> int:
         study_bar.apply_theme(settings.dark_mode)
         study_bar.set_locked(True)
         study_bar.set_target_name(target.display_name)
-        study_bar.set_elapsed(0.0, 0)
+        study_bar.set_elapsed(0.0, 0, remaining_seconds=study_ctrl.remaining_seconds())
         study_bar.place_top_center()
         study_bar.show()
         study_bar.raise_()
@@ -980,6 +1015,9 @@ def main(argv: list[str] | None = None) -> int:
             study_ctrl.refocus_now()
             return
 
+        _complete_exit_study_mode()
+
+    def _complete_exit_study_mode() -> None:
         study_timer.stop()
         study_elapsed_timer.stop()
         completed_mins = study_ctrl.stop()

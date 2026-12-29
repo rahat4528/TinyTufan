@@ -15,7 +15,10 @@ if /i "%~1"=="--from-temp" goto run_uninstall
 if not exist "%~f0" goto run_uninstall
 set "TMP_BAT=%TEMP%\tinytufan_uninstall.bat"
 copy /y "%~f0" "%TMP_BAT%" >nul 2>&1
-if errorlevel 1 goto run_uninstall
+if errorlevel 1 (
+    echo [TinyTufan] Could not stage uninstaller in TEMP folder. Aborting safely.
+    exit /b 1
+)
 if "%AUTO_YES%"=="1" (
     call "%TMP_BAT%" --from-temp --yes
 ) else (
@@ -30,6 +33,12 @@ if not exist "%INSTALL_DIR%\TinyTufan.exe" (
 )
 if not exist "%INSTALL_DIR%\.tinytufan_install" (
     echo [TinyTufan] Install marker missing in "%INSTALL_DIR%". Refusing unverified removal.
+    echo   Pre-marker installs can be removed manually after backing up %%APPDATA%%\TinyTufan.
+    exit /b 1
+)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$m=(Get-Content -Raw -LiteralPath (Join-Path $env:LOCALAPPDATA 'TinyTufan\.tinytufan_install')).Trim(); if ($m -ieq 'TinyTufan') { exit 0 } else { exit 1 }" >nul 2>&1
+if errorlevel 1 (
+    echo [TinyTufan] Install marker content is invalid in "%INSTALL_DIR%". Refusing unverified removal.
     exit /b 1
 )
 

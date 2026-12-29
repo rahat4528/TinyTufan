@@ -1,4 +1,4 @@
-# Manual Windows Verification Checklist (`v2.0.0`)
+# Manual Windows Verification Checklist (`2.0.0-rc.1` → `v2.0.0`)
 
 Run through these checks on clean Windows 10/11 before publishing `v2.0.0`:
 

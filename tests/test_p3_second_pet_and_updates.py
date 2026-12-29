@@ -24,6 +24,8 @@ def test_version_comparison() -> None:
     assert is_newer_version("v1.1.0", "1.0.0") is True
     assert is_newer_version("v1.0.0", "1.0.0") is False
     assert is_newer_version("0.9.9", "1.0.0") is False
+    assert is_newer_version("v2.0.0", "2.0.0-rc.1") is True
+    assert is_newer_version("2.0.0-rc.1", "2.0.0") is False
 
 
 def test_update_check_github_and_private_repo_token() -> None:

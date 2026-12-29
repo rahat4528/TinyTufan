@@ -2,10 +2,11 @@
 
 All notable changes to TinyTufan are documented here.
 
-## [2.0.0-rc] - 2026-12-29
+## [2.0.0-rc.1] - 2026-12-29
 
 ### Added
-- **Dedicated Study Mode:** Separate launcher (`Start Study Mode...` in pet right-click & tray menus) that opens a `.pdf` in an installed standalone PDF reader (`SumatraPDF`, `Acrobat`, `Foxit`, `PDF-XChange`) or an isolated tabless `--app` browser window, or attaches to an open standalone PDF window (blocking regular multi-tab browsers). Keeps the PDF open & focused (reopening if closed, or prompting re-attach), locks all TinyTufan games/chat/menus/hotkeys, shows an unclosable floating Study Bar with timer & **Exit Study Mode** (Yes/No confirmation; records completed whole minutes to Focus Statistics), holds modal reminders until exit, and keeps the Deshi rooster perched in `FOCUSED` mood with water/eye/posture break bubbles.
+- **Dedicated Study Mode (External PDF Reader Guard):** Separate launcher (`Start Study Mode...` in pet right-click & tray menus) that opens a validated `.pdf` (`%PDF-` header check) in an installed standalone PDF reader (`SumatraPDF`, `Acrobat`, `Foxit`, `PDF-XChange`) or an isolated tabless `--app` browser window, or attaches to an open standalone PDF window (blocking regular multi-tab browsers). Adds optional study duration (`No limit`, `25 min`, `50 min`, or `Custom 1–240 min`) with countdown and target-reached prompt (`Take a Break / Exit`, `+15 min`, or `Keep Studying`). Keeps the PDF focused, caps auto-reopens (`3` in `60 s`) before prompting to re-attach, locks Tufan dragging/games/chat/menus/hotkeys, shows an unclosable floating Study Bar with **Exit Study Mode** (Yes/No confirmation; records whole minutes to Focus Statistics), holds modal reminders until exit, and keeps Tufan perched in `FOCUSED` mood with water/eye/posture break bubbles (active by choice unless DND is on). Note: not an embedded PDF reader.
+- **Custom Icon, Half Size & Unified Name:** Added multi-size `assets/tinytufan.ico` (`--icon` + shortcut `IconLocation`), reduced default pet size by half (`93 × 124 px`, `FOOT_PADDING=14`), and unified user-facing app/pet/shortcut names to **`Tufan`** (keeping internal `%APPDATA%\TinyTufan` data path unchanged).
 
 ### Fixed & Changed (QA Audit Remediation)
 - **P0 Startup Crash Fixed:** Removed undefined `OUTFITS` stub in `PetWindow` and added headless boot + settings save smoke tests (`tests/test_boot_smoke.py`).

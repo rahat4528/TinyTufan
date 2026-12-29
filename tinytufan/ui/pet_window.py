@@ -125,7 +125,6 @@ class PetWindow(QWidget):
         self._study_mode = False
         self._hop_target: tuple[float, float] | None = None
         self._skin = ROOSTER_SKIN_ID
-        self._outfit = "none"
         self._rooster_sounds = RoosterSoundManager()
         self._rooster_crow_clip = None
         self._rooster_crow_started = 0.0
@@ -394,6 +393,9 @@ class PetWindow(QWidget):
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt override)
         if event.button() == Qt.MouseButton.LeftButton:
+            if self._study_mode:
+                event.accept()
+                return
             self._dragging = True
             self._drag_moved = False
             self._climb_tilt_deg = 0.0
@@ -407,6 +409,9 @@ class PetWindow(QWidget):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        if self._study_mode:
+            event.accept()
+            return
         if self._dragging and (event.buttons() & Qt.MouseButton.LeftButton):
             self._drag_moved = True
             target = event.globalPosition().toPoint() - self._drag_offset

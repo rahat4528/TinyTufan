@@ -29,9 +29,10 @@ class FirstRunDialog(QDialog):
             "and <b>Quit</b> right at top level.<br><br>"
             "• <b>Apologizing:</b> Double-clicking while perched makes him tumble and get upset. "
             "Choose <b>Say sorry</b> or type <b>sorry</b> / <b>দুঃখিত</b>.<br><br>"
-            "• <b>Real rooster sounds:</b> Open <b>Settings → Sound → Open rooster-sounds Folder</b> "
-            "and add your real WAV recordings (<code>crow_1..5.wav</code>, <code>cluck_1..2.wav</code>, "
-            "<code>alarm_1..2.wav</code>). Zero synthetic or cartoon sounds are used.<br><br>"
+            "• <b>Bring-your-own sound (no WAVs bundled):</b> Tufan runs silently until you add "
+            "your own real recordings (<code>crow_1..5.wav</code>, <code>cluck_1..2.wav</code>, "
+            "<code>alarm_1..2.wav</code>) via <b>Settings → Sound → Open rooster-sounds Folder</b>. "
+            "Zero synthetic or cartoon sounds are used.<br><br>"
             "• <b>Real photo (optional):</b> Drop a transparent PNG named "
             "<code>rooster-photo.png</code> into <code>%APPDATA%\\TinyTufan\\</code>.<br><br>"
             "• <b>Shortcut:</b> Press <b>Ctrl+Alt+T</b> anytime to hide or call him back.",

@@ -1,4 +1,6 @@
-# TinyTufan Audit (`v2.0.0` Bangladeshi Deshi Rooster)
+# Tufan Audit (`2.0.0-rc.1`, Bangladeshi Deshi Rooster)
+
+> Note: Code version is **`2.0.0-rc.1`** (release `v2.0.0` is **not published yet**; the public `v1.1.0` ZIP is stale). User-facing display name is **Tufan**; internal package/paths stay `tinytufan` / `%APPDATA%\TinyTufan` to preserve saved data.
 
 | Requirement | Status | Evidence / Notes |
 |---|---|---|

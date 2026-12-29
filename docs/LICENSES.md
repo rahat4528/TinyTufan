@@ -2,10 +2,11 @@
 
 ## TinyTufan Original Assets & Provenance
 
-TinyTufan (`v2.0.0`, Bangladeshi Deshi Rooster edition) contains original MIT-licensed Python source code and procedurally generated vector art (`tinytufan/pet/rooster_painter.py`). All preview media in `assets/` was rendered directly from TinyTufan's own `RoosterPainter` and `QPainter`:
+TinyTufan (`2.0.0-rc.1`, user-facing name: **Tufan**) contains original MIT-licensed Python source code and procedurally generated vector art (`tinytufan/pet/rooster_painter.py`). All preview media and icons in `assets/` were rendered directly from Tufan's own `RoosterPainter` and `QPainter`:
 
 | Asset File | Provenance & License |
 |---|---|
+| `assets/tinytufan.ico` | Procedurally generated multi-size app icon (16–256 px) rendered with `RoosterPainter` (MIT) |
 | `assets/deshi_rooster_demo.gif` | Procedurally generated original artwork rendered with `RoosterPainter` (MIT) |
 | `assets/deshi_rooster_poses.png` | Procedurally generated pose sheet rendered with `RoosterPainter` (MIT) |
 | `assets/deshi_rooster_bangla_bubble.png` | Procedurally generated UI/bubble preview rendered with `RoosterPainter` (MIT) |

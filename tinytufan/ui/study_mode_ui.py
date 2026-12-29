@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
+    QComboBox,
     QDialog,
     QFileDialog,
     QHBoxLayout,
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QRadioButton,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -56,6 +58,7 @@ class StudyLauncherDialog(QDialog):
         controller: StudyModeController,
         last_pdf_path: str = "",
         last_reader_exe: str = "",
+        default_duration_minutes: int = 0,
         dark_mode: bool = False,
         reattach_only_notice: bool = False,
         parent: QWidget | None = None,
@@ -77,9 +80,8 @@ class StudyLauncherDialog(QDialog):
             "Your tracked PDF window was closed. Pick a PDF file to reopen or attach to another PDF reader window "
             "(Study Mode stays active until you click Exit Study Mode)."
             if reattach_only_notice
-            else "Study Mode locks Tufan menus/games, keeps Tufan perched quietly with "
-            "water/eye/posture break reminders, and keeps your PDF reader focused. "
-            "Regular multi-tab browser windows are blocked."
+            else "Study Mode locks Tufan menus/games, keeps Tufan perched quietly, and keeps your external PDF reader focused. "
+            "Regular multi-tab browser windows are blocked. Water/eye/posture break bubbles stay active unless Do Not Disturb is on."
         )
         intro = QLabel(intro_text, self)
         intro.setWordWrap(True)
@@ -129,6 +131,35 @@ class StudyLauncherDialog(QDialog):
         self._win_list.setMinimumHeight(130)
         self._win_list.itemClicked.connect(lambda _item: self._rb_window.setChecked(True))
         root.addWidget(self._win_list)
+
+        if not reattach_only_notice:
+            dur_row = QHBoxLayout()
+            dur_row.addWidget(QLabel("Study duration:", self))
+            self._duration_combo = QComboBox(self)
+            self._duration_combo.addItem("No limit (count up)", 0)
+            self._duration_combo.addItem("25 minutes", 25)
+            self._duration_combo.addItem("50 minutes", 50)
+            self._duration_combo.addItem("Custom", -1)
+            self._duration_spin = QSpinBox(self)
+            self._duration_spin.setRange(1, 240)
+            self._duration_spin.setSuffix(" min")
+            self._duration_spin.setValue(max(1, min(240, default_duration_minutes or 30)))
+            if default_duration_minutes in (0, 25, 50):
+                self._duration_combo.setCurrentIndex(self._duration_combo.findData(default_duration_minutes))
+                self._duration_spin.setVisible(False)
+            else:
+                self._duration_combo.setCurrentIndex(self._duration_combo.findData(-1))
+                self._duration_spin.setVisible(True)
+            self._duration_combo.currentIndexChanged.connect(
+                lambda _idx: self._duration_spin.setVisible(self._duration_combo.currentData() == -1)
+            )
+            dur_row.addWidget(self._duration_combo)
+            dur_row.addWidget(self._duration_spin)
+            dur_row.addStretch()
+            root.addLayout(dur_row)
+        else:
+            self._duration_combo = None
+            self._duration_spin = None
 
         self._rb_file.toggled.connect(self._sync_enabled)
         self._refresh_windows()
@@ -193,13 +224,22 @@ class StudyLauncherDialog(QDialog):
             self._win_list.addItem(item)
         self._win_list.setCurrentRow(0)
 
+    def selected_duration_minutes(self) -> int:
+        if self._duration_combo is None:
+            return 0
+        val = int(self._duration_combo.currentData())
+        if val == -1 and self._duration_spin is not None:
+            return int(self._duration_spin.value())
+        return max(0, val)
+
     def _on_accept(self) -> None:
+        dur = self.selected_duration_minutes()
         if self._rb_file.isChecked():
             pdf = self._pdf_edit.text().strip()
             if not pdf:
                 QMessageBox.information(self, "Study Mode", "Please choose a .pdf file first.")
                 return
-            self.selected_result = ("file", pdf, self._reader_edit.text().strip())
+            self.selected_result = ("file", pdf, self._reader_edit.text().strip(), dur)
             self.accept()
             return
         item = self._win_list.currentItem()
@@ -207,7 +247,7 @@ class StudyLauncherDialog(QDialog):
         if not isinstance(cand, WindowCandidate):
             QMessageBox.information(self, "Study Mode", "Please select an open PDF reader window.")
             return
-        self.selected_result = ("window", cand)
+        self.selected_result = ("window", cand, dur)
         self.accept()
 
 
@@ -277,8 +317,16 @@ class StudyBarWindow(QWidget):
             clean = clean[:27] + "..."
         self._target_label.setText(clean)
 
-    def set_elapsed(self, seconds: float, refocus_count: int = 0) -> None:
-        self._timer_label.setText(format_elapsed(seconds))
+    def set_elapsed(
+        self,
+        seconds: float,
+        refocus_count: int = 0,
+        remaining_seconds: float | None = None,
+    ) -> None:
+        if remaining_seconds is not None:
+            self._timer_label.setText(f"Left {format_elapsed(remaining_seconds)}")
+        else:
+            self._timer_label.setText(format_elapsed(seconds))
         if refocus_count > 0:
             self._status_label.setText(f"Refocused: {refocus_count}")
         else:
@@ -351,3 +399,33 @@ def confirm_exit_study_mode(
     box.setDefaultButton(no_btn)
     box.exec()
     return box.clickedButton() is yes_btn
+
+
+def prompt_study_target_reached(
+    parent: QWidget | None,
+    target_minutes: int,
+    dark_mode: bool = False,
+) -> str:
+    """Prompt when the Study Mode countdown finishes: returns 'exit', 'extend', or 'continue'."""
+    box = QMessageBox(parent)
+    box.setWindowTitle("Study Goal Reached!")
+    box.setWindowFlags(box.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
+    box.setStyleSheet(dialog_stylesheet(dark_mode))
+    box.setFont(choose_bilingual_font(9))
+    box.setText(
+        f"You finished your {target_minutes}-minute study target!\n\n"
+        "What would you like to do next?"
+    )
+    exit_btn = box.addButton("Take a Break / Exit", QMessageBox.ButtonRole.AcceptRole)
+    extend_btn = box.addButton("+15 min", QMessageBox.ButtonRole.ActionRole)
+    keep_btn = box.addButton("Keep Studying (no limit)", QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(exit_btn)
+    box.exec()
+    clicked = box.clickedButton()
+    if clicked is exit_btn:
+        return "exit"
+    if clicked is extend_btn:
+        return "extend"
+    if clicked is keep_btn:
+        return "continue"
+    return "continue"

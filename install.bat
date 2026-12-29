@@ -47,15 +47,18 @@ if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"
 if /i "%SOURCE_DIR%"=="%INSTALL_DIR%" goto verify_exe
 robocopy "%SOURCE_DIR%\_internal" "%INSTALL_DIR%\_internal" /MIR /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
 if errorlevel 8 (
-    echo [TinyTufan] Failed to update _internal runtime files. Close TinyTufan and try again.
+    echo [TinyTufan] Failed to update _internal runtime files. Close Tufan and try again.
     if "%AUTO_YES%"=="0" pause
     exit /b 1
 )
-robocopy "%SOURCE_DIR%" "%INSTALL_DIR%" /E /IS /IT /XD .venv .git __pycache__ build dist tests docs _internal /XF *.pyc *.pyo /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
-if errorlevel 8 (
-    echo [TinyTufan] Failed to copy files. Close TinyTufan and try again.
+copy /y "%SOURCE_DIR%\TinyTufan.exe" "%INSTALL_DIR%\TinyTufan.exe" >nul
+if errorlevel 1 (
+    echo [TinyTufan] Failed to copy TinyTufan.exe. Close Tufan and try again.
     if "%AUTO_YES%"=="0" pause
     exit /b 1
+)
+if exist "%SOURCE_DIR%\rooster-sounds" (
+    robocopy "%SOURCE_DIR%\rooster-sounds" "%INSTALL_DIR%\rooster-sounds" /E /XC /XN /XO /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
 )
 
 :verify_exe

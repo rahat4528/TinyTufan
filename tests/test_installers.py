@@ -63,8 +63,23 @@ def test_uninstall_bat_live_refuses_unverified_dir_and_cancel_preserves_files(tm
     assert "Install marker missing" in res_missing.stdout
     assert exe_dummy.exists()
 
-    # With identity marker present, answering N to uninstall confirmation exits 0 and deletes nothing
-    (install_dir / ".tinytufan_install").write_text("TinyTufan\n", encoding="utf-8")
+    # With invalid marker content, uninstall.bat refuses removal with exit code 1
+    marker = install_dir / ".tinytufan_install"
+    marker.write_text("SomeOtherApp\n", encoding="utf-8")
+    res_bad_marker = subprocess.run(
+        ["cmd.exe", "/c", str(ROOT / "uninstall.bat")],
+        env=env,
+        input="Y\n",
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert res_bad_marker.returncode == 1
+    assert "marker content is invalid" in res_bad_marker.stdout
+    assert exe_dummy.exists()
+
+    # With valid identity marker present, answering N to uninstall confirmation exits 0 and deletes nothing
+    marker.write_text("TinyTufan\n", encoding="utf-8")
     res_cancel = subprocess.run(
         ["cmd.exe", "/c", str(ROOT / "uninstall.bat")],
         env=env,

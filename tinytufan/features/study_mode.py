@@ -187,6 +187,23 @@ def describe_preferred_reader(
     return "No PDF reader found", False
 
 
+def validate_pdf_file(pdf_path: Path) -> Path:
+    """Verify PDF exists, uses .pdf extension, is non-empty, and carries a %PDF- header."""
+    resolved = pdf_path.expanduser().resolve()
+    if not resolved.is_file():
+        raise FileNotFoundError(f"PDF file not found: {resolved}")
+    if resolved.suffix.lower() != ".pdf":
+        raise ValueError("Selected file must be a .pdf document.")
+    try:
+        with resolved.open("rb") as fh:
+            head = fh.read(1024)
+    except OSError as exc:
+        raise ValueError(f"Could not read PDF file: {exc}") from exc
+    if not head or b"%PDF-" not in head:
+        raise ValueError("Selected file is not a valid PDF document (missing %PDF- header).")
+    return resolved
+
+
 def build_launch_command(
     pdf_path: Path,
     reader_exe: Path | None = None,
@@ -195,11 +212,7 @@ def build_launch_command(
     profile_dir: Path | None = None,
 ) -> tuple[list[str], str, bool]:
     """Build command to open a PDF cleanly in a standalone reader or tabless --app window."""
-    resolved_pdf = pdf_path.expanduser().resolve()
-    if not resolved_pdf.is_file():
-        raise FileNotFoundError(f"PDF file not found: {resolved_pdf}")
-    if resolved_pdf.suffix.lower() != ".pdf":
-        raise ValueError("Selected file must be a .pdf document.")
+    resolved_pdf = validate_pdf_file(pdf_path)
 
     def _app_mode_cmd(browser_path: Path) -> tuple[list[str], str, bool]:
         prof = profile_dir or (default_data_dir() / "study_browser_profile")
@@ -414,6 +427,8 @@ class StudyModeController:
 
     LAUNCH_GRACE_S = 6.0
     REOPEN_COOLDOWN_S = 3.0
+    MAX_REOPENS_BEFORE_PROMPT = 3
+    REOPEN_WINDOW_S = 60.0
 
     def __init__(
         self,
@@ -433,6 +448,10 @@ class StudyModeController:
         self._last_launch_at = 0.0
         self._allowing_dialog = False
         self._reattach_prompted = False
+        self._reopen_times: list[float] = []
+        self.target_duration_minutes = 0
+        self._target_end_seconds = 0.0
+        self._target_prompted = False
         self.refocus_count = 0
         self.reopen_count = 0
 
@@ -451,8 +470,9 @@ class StudyModeController:
         self,
         pdf_path: str | Path,
         reader_exe: str | Path | None = None,
+        duration_minutes: int = 0,
     ) -> StudyTarget:
-        pdf = Path(pdf_path).expanduser().resolve()
+        pdf = validate_pdf_file(Path(pdf_path))
         reader = Path(reader_exe).expanduser().resolve() if (reader_exe and str(reader_exe).strip()) else None
         pid, proc_name, app_mode = self._launcher(pdf, reader)
         now = self._clock()
@@ -473,11 +493,19 @@ class StudyModeController:
         self._last_launch_at = now
         self._allowing_dialog = False
         self._reattach_prompted = False
+        self._reopen_times = []
+        self.target_duration_minutes = max(0, min(240, int(duration_minutes)))
+        self._target_end_seconds = float(self.target_duration_minutes * 60)
+        self._target_prompted = False
         self.refocus_count = 0
         self.reopen_count = 0
         return target
 
-    def start_with_window(self, candidate: WindowCandidate) -> StudyTarget:
+    def start_with_window(
+        self,
+        candidate: WindowCandidate,
+        duration_minutes: int = 0,
+    ) -> StudyTarget:
         if candidate.is_browser:
             raise ValueError("Regular multi-tab browser windows are blocked in Study Mode.")
         now = self._clock()
@@ -494,6 +522,10 @@ class StudyModeController:
         self._last_launch_at = now - self.LAUNCH_GRACE_S
         self._allowing_dialog = False
         self._reattach_prompted = False
+        self._reopen_times = []
+        self.target_duration_minutes = max(0, min(240, int(duration_minutes)))
+        self._target_end_seconds = float(self.target_duration_minutes * 60)
+        self._target_prompted = False
         self.refocus_count = 0
         self.reopen_count = 0
         self._backend.bring_to_front(candidate.hwnd)
@@ -514,14 +546,19 @@ class StudyModeController:
         self._backend.bring_to_front(candidate.hwnd)
 
     def switch_to_file(self, pdf_path: str | Path, reader_exe: str | Path | None = None) -> StudyTarget:
-        """Replace active Study Mode target without resetting elapsed session time."""
+        """Replace active Study Mode target without resetting elapsed session time or duration."""
         elapsed = self.elapsed_seconds()
         prev_refocus = self.refocus_count
         prev_reopen = self.reopen_count
-        target = self.start_with_file(pdf_path, reader_exe=reader_exe)
+        prev_duration = self.target_duration_minutes
+        prev_end_s = self._target_end_seconds
+        prev_prompted = self._target_prompted
+        target = self.start_with_file(pdf_path, reader_exe=reader_exe, duration_minutes=prev_duration)
         self._started_at = self._clock() - elapsed
         self.refocus_count = prev_refocus
         self.reopen_count = prev_reopen
+        self._target_end_seconds = prev_end_s
+        self._target_prompted = prev_prompted
         return target
 
     def allow_own_dialog(self, active: bool) -> None:
@@ -544,6 +581,7 @@ class StudyModeController:
         self._target.launched_app_mode = app_mode
         self._target.target_hwnd = self._backend.find_window_for_pid(pid, proc_name)
         self._last_launch_at = now
+        self._reopen_times.append(now)
         self.reopen_count += 1
         return True
 
@@ -580,6 +618,14 @@ class StudyModeController:
                 return GuardAction("none", reason="launching")
             elif t.pdf_path:
                 if (now - self._last_launch_at) >= self.REOPEN_COOLDOWN_S:
+                    self._reopen_times = [
+                        ts for ts in self._reopen_times if (now - ts) <= self.REOPEN_WINDOW_S
+                    ]
+                    if len(self._reopen_times) >= self.MAX_REOPENS_BEFORE_PROMPT:
+                        if not self._reattach_prompted:
+                            self._reattach_prompted = True
+                            return GuardAction("prompt_reattach", reason="reopen_limit")
+                        return GuardAction("none", reason="waiting_reattach")
                     return GuardAction("reopen_pdf", reason="pdf_closed")
                 return GuardAction("none", reason="reopen_cooldown")
             else:
@@ -611,6 +657,34 @@ class StudyModeController:
     def elapsed_minutes_completed(self) -> int:
         return int(self.elapsed_seconds() // 60.0)
 
+    def remaining_seconds(self) -> float | None:
+        if not self._active or self._target_end_seconds <= 0.0:
+            return None
+        return max(0.0, self._target_end_seconds - self.elapsed_seconds())
+
+    def poll_target_reached(self) -> bool:
+        """Return True once when the configured countdown duration completes."""
+        if not self._active or self._target_end_seconds <= 0.0 or self._target_prompted:
+            return False
+        if self.elapsed_seconds() >= self._target_end_seconds:
+            self._target_prompted = True
+            return True
+        return False
+
+    def extend_target_minutes(self, extra_minutes: int = 15) -> None:
+        if not self._active:
+            return
+        extra_s = float(max(1, int(extra_minutes)) * 60)
+        base_s = max(self._target_end_seconds, self.elapsed_seconds())
+        self._target_end_seconds = min(240.0 * 60.0, base_s + extra_s)
+        self.target_duration_minutes = int(round(self._target_end_seconds / 60.0))
+        self._target_prompted = False
+
+    def clear_target_duration(self) -> None:
+        self.target_duration_minutes = 0
+        self._target_end_seconds = 0.0
+        self._target_prompted = False
+
     def stop(self) -> int:
         if not self._active:
             return 0
@@ -619,4 +693,8 @@ class StudyModeController:
         self._target = None
         self._allowing_dialog = False
         self._reattach_prompted = False
+        self._reopen_times = []
+        self.target_duration_minutes = 0
+        self._target_end_seconds = 0.0
+        self._target_prompted = False
         return mins

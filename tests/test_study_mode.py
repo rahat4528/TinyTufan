@@ -13,6 +13,7 @@ from tinytufan.features.study_mode import (
     WindowCandidate,
     build_launch_command,
     describe_preferred_reader,
+    validate_pdf_file,
 )
 from tinytufan.pet.moods import Mood
 from tinytufan.pet.states import PetState
@@ -85,13 +86,17 @@ def test_build_launch_command_prefers_standalone_then_tabless_browser(tmp_path: 
     assert "--new-window" in cmd_b
     assert any(a.startswith("--user-data-dir=") for a in cmd_b)
 
-    # Rejects non-app-mode regular browser, non-PDF file, and missing PDF
+    # Rejects non-app-mode regular browser, non-PDF file, empty/corrupt PDF, and missing PDF
     with pytest.raises(RuntimeError, match="multi-tab browser"):
         build_launch_command(pdf, reader_exe=firefox)
     txt = tmp_path / "notes.txt"
     txt.write_text("hi", encoding="utf-8")
     with pytest.raises(ValueError, match=".pdf"):
         build_launch_command(txt, standalone_finder=lambda: [sumatra])
+    corrupt = tmp_path / "corrupt.pdf"
+    corrupt.write_bytes(b"NOT A REAL PDF FILE")
+    with pytest.raises(ValueError, match="%PDF-"):
+        validate_pdf_file(corrupt)
     with pytest.raises(FileNotFoundError):
         build_launch_command(tmp_path / "missing.pdf", standalone_finder=lambda: [sumatra])
 
@@ -129,9 +134,20 @@ def test_study_controller_refocus_blocks_browsers_and_reopens_closed_pdf(tmp_pat
     with pytest.raises(ValueError, match="multi-tab browser"):
         ctrl.start_with_window(browser_cand)
 
-    target = ctrl.start_with_file(pdf)
+    # Missing or corrupt PDF rejected inside StudyModeController without half-locking state
+    bad_pdf = tmp_path / "bad.pdf"
+    bad_pdf.write_bytes(b"garbage")
+    with pytest.raises(ValueError, match="%PDF-"):
+        ctrl.start_with_file(bad_pdf)
+    assert ctrl.active is False
+    with pytest.raises(FileNotFoundError):
+        ctrl.start_with_file(tmp_path / "nonexistent.pdf")
+    assert ctrl.active is False
+
+    target = ctrl.start_with_file(pdf, duration_minutes=25)
     assert ctrl.active is True
     assert target.target_hwnd == 5000
+    assert ctrl.remaining_seconds() == pytest.approx(25 * 60.0)
 
     # PDF itself or its own dialog (same PID) or Study Bar (own_pid) -> no steal
     backend.fg = (5000, 500, "sumatrapdf.exe")
@@ -162,11 +178,40 @@ def test_study_controller_refocus_blocks_browsers_and_reopens_closed_pdf(tmp_pat
     assert ctrl.reopen_count == 1
     assert ctrl.target is not None and ctrl.target.target_hwnd == 6000
 
-    # Completed whole minutes returned cleanly on stop
+    # Completed whole minutes returned cleanly on stop + duration countdown / extend
     now[0] += 125.0
+    assert ctrl.poll_target_reached() is False
+    now[0] += 25 * 60.0
+    assert ctrl.poll_target_reached() is True
+    assert ctrl.poll_target_reached() is False
+    ctrl.extend_target_minutes(15)
+    assert ctrl.remaining_seconds() == pytest.approx(15 * 60.0, abs=1.0)
     mins = ctrl.stop()
-    assert mins == 2
+    assert mins == 27
     assert ctrl.active is False
+
+
+def test_study_controller_caps_reopen_loop_on_failing_reader(tmp_path: Path) -> None:
+    pdf = tmp_path / "loop.pdf"
+    pdf.write_bytes(b"%PDF-1.4\n")
+    now = [0.0]
+    backend = FakeWindowBackend()
+    seq = [10, 20, 30, 40, 50]
+
+    def fake_launch(p: Path, r: Path | None) -> tuple[int, str, bool]:
+        pid = seq.pop(0)
+        return pid, "sumatrapdf.exe", False
+
+    ctrl = StudyModeController(backend=backend, clock=lambda: now[0], launcher=fake_launch, own_pid=999)
+    ctrl.start_with_file(pdf)
+    for expected in range(1, 4):
+        now[0] += 10.0
+        assert ctrl.evaluate_tick().kind == "reopen_pdf"
+        assert ctrl.reopen_target_pdf() is True
+        assert ctrl.reopen_count == expected
+    now[0] += 10.0
+    act = ctrl.evaluate_tick()
+    assert act.kind == "prompt_reattach" and act.reason == "reopen_limit"
 
 
 def test_study_controller_window_close_prompts_reattach_once() -> None:
@@ -266,11 +311,22 @@ def test_pet_window_and_tray_lock_all_features_during_study_mode(qtbot) -> None:
     assert "Play" in normal_labels
     assert "Settings" in normal_labels
 
-    # Enable Study Mode -> locks menu, mood, and double-click tumble
+    # Enable Study Mode -> locks menu, mood, dragging, and double-click tumble
     win.set_study_mode(True)
     tray.set_study_mode(True)
     assert win.physics.mood == Mood.FOCUSED
     assert win.animator.mood == Mood.FOCUSED
+
+    press = QMouseEvent(
+        QMouseEvent.Type.MouseButtonPress,
+        QPointF(30.0, 30.0),
+        QPointF(100.0, 100.0),
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    win.mousePressEvent(press)
+    assert win.physics.state != PetState.DRAGGED
 
     dbl = QMouseEvent(
         QMouseEvent.Type.MouseButtonDblClick,

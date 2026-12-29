@@ -89,7 +89,6 @@ class AppSettings:
     click_through: bool = False
     window_walking_enabled: bool = False
     skin: str = "deshi_rooster"        # Bangladeshi Deshi rooster (sole character)
-    outfit: str = "none"               # "none", "party_hat", "wizard_hat", "sunglasses", "bowtie", "scarf"
     festivals_enabled: bool = True
     eid_date: str = ""                 # Optional YYYY-MM-DD (lunar date varies by region)
     edge_climb_enabled: bool = False
@@ -115,6 +114,7 @@ class AppSettings:
     is_upset: bool = False
     study_last_pdf_path: str = ""      # Last PDF opened in dedicated Study Mode
     study_reader_exe: str = ""         # Optional custom PDF reader exe for Study Mode
+    study_default_minutes: int = 0     # 0 = count up, 1..240 = countdown target
 
 
 @dataclass(frozen=True)
@@ -205,6 +205,7 @@ _INT_FIELDS = {
     "bubble_font_size",
     "last_x",
     "last_y",
+    "study_default_minutes",
 }
 
 
@@ -376,6 +377,7 @@ class Storage:
             "todo_nudge_minutes": (5, 240),
             "pet_scale": (60, 180),
             "bubble_font_size": (8, 18),
+            "study_default_minutes": (0, 240),
         }
         for key, (lo, hi) in bounds.items():
             val = data[key]

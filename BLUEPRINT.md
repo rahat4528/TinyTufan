@@ -1,7 +1,7 @@
 # TinyTufan Blueprint
 
 ## 1. Role and Status
-Lead developer, UI/UX designer, and tester. Approved specification updated for the **Bangladeshi Deshi Rooster (`v2.0.0`)** production release.
+Lead developer, UI/UX designer, and tester. Approved specification updated for **Tufan (`2.0.0-rc.1`)** before the `v2.0.0` production release.
 
 ## 2. Product
 A playful, polished Python desktop companion for Windows featuring a realistic animated **Bangladeshi Deshi Rooster (দেশি মোরগ)** with real rooster WAV sound support and bilingual English/Bangla text bubbles.
