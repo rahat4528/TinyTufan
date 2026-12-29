@@ -36,7 +36,7 @@ def test_update_check_github_and_private_repo_token() -> None:
         return json.dumps(
             {
                 "tag_name": "v1.2.0",
-                "html_url": "https://github.com/rahat4528/TinyTufan/releases/tag/v1.2.0",
+                "html_url": "https://github.com/rahat4528/Tufan/releases/tag/v1.2.0",
                 "body": "Bug fixes and new outfits",
             }
         ).encode("utf-8")

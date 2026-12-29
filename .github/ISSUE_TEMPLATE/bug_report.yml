@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug or crash in TinyTufan
+description: Report a bug or crash in Tufan
 labels: ["bug"]
 body:
   - type: textarea
@@ -14,7 +14,7 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Launch TinyTufan
+        1. Launch Tufan
         2. Right-click -> ...
         3. See error
     validations:
@@ -27,5 +27,5 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Relevant lines from %APPDATA%\TinyTufan\tinytufan.log
+      label: Relevant lines from %APPDATA%\Tufan\tufan.log
       description: Remove any personal data before pasting (API keys are automatically redacted).

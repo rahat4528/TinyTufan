@@ -5,15 +5,15 @@ A compact, friendly Windows 10/11 desktop pet featuring **Tufan** — a Banglade
 ## Simple Install
 
 ### For Users (No Python, No Install Script)
-1. Download the latest **`Tufan-portable.zip`** from [Releases](https://github.com/rahat4528/TinyTufan/releases) *(note: `v1.2.0` is not published yet — until then, use the Developer steps below or run `.\scripts\build.bat` to generate `dist\Tufan-portable.zip`)*.
+1. Download the latest **`Tufan-portable.zip`** from [Releases](https://github.com/rahat4528/Tufan/releases) *(note: `v1.2.0` is not published yet — until then, use the Developer steps below or run `.\scripts\build.bat` to generate `dist\Tufan-portable.zip`)*.
 2. Unzip it anywhere (even a folder path with spaces).
 3. Double-click **`Tufan\Tufan.exe`**.
 
 ### For Developers (3 Commands)
 Requires **64-bit Python 3.10–3.13** (`winget install Python.Python.3.12` if missing; Python 3.14+ is not yet verified against pinned `PySide6` / `PyInstaller`):
 ```powershell
-git clone https://github.com/rahat4528/TinyTufan.git
-cd TinyTufan
+git clone https://github.com/rahat4528/Tufan.git
+cd Tufan
 .\run.bat
 ```
 `run.bat` validates 64-bit Python `3.10–3.13` and `pip`, installs dependencies (~85 MB download; ~279 MB installed `.venv` using `PySide6-Essentials`), and launches Tufan.

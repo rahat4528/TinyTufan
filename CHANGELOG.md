@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to TinyTufan are documented here.
+All notable changes to Tufan are documented here.
 
 ## [1.2.0-rc.1] - 2026-12-29
 

@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
-DEFAULT_REPO = "rahat4528/TinyTufan"
+DEFAULT_REPO = "rahat4528/Tufan"
 _NUM_RE = re.compile(r"\d+")
 
 
