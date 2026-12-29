@@ -207,7 +207,10 @@ def test_settings_persists_new_fields_keeps_5_tabs_and_rooster_greetings(qtbot, 
         dlg._reels_limit.setValue(15)
         dlg._reels_hotkey_enabled.setChecked(True)
         dlg._reels_hotkey_combo.setText("Ctrl+Alt+J")
-        dlg._eye_tracking_enabled.setChecked(True)
+        from PySide6.QtWidgets import QMessageBox
+
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+            dlg._eye_tracking_enabled.setChecked(True)
         dlg._eye_stare_sec.setValue(90)
         dlg._on_save()
 

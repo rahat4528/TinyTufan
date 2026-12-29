@@ -123,8 +123,8 @@ class AppSettings:
     reels_limit_alerted_date: str = "" # YYYY-MM-DD when limit nudge already fired
     reels_paused: bool = False         # Pause automatic Chrome PC Reels counting
     reels_last_heartbeat_iso: str = "" # Updated by Chrome native messaging host
-    eye_tracking_enabled: bool = False # Opt-in local webcam stare alert (lazy opencv-python)
-    eye_stare_seconds: int = 120       # 15..600 continuous seconds before gentle alert
+    eye_tracking_enabled: bool = False # Opt-in screen-stare alert (camera or Windows idle fallback)
+    eye_stare_seconds: int = 1200      # 15..10800 continuous seconds (default 20 min; 20 s look-away resets)
     startup_briefing_mode: str = "off" # "off", "once", or "always" (Cortana-inspired briefing)
     startup_briefing_toast: bool = True
 
@@ -435,7 +435,7 @@ class Storage:
             "bubble_font_size": (8, 18),
             "study_default_minutes": (0, 240),
             "reels_daily_limit": (0, 500),
-            "eye_stare_seconds": (15, 600),
+            "eye_stare_seconds": (15, 10800),
         }
         for key, (lo, hi) in bounds.items():
             val = data[key]
