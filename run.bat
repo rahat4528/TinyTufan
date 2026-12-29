@@ -19,7 +19,7 @@ if errorlevel 1 goto bad_venv
 if not errorlevel 1 goto check_deps
 
 :bad_venv
-echo [TinyTufan] Existing .venv is incompatible (requires 64-bit Python 3.10-3.13 and healthy pip).
+echo [Tufan] Existing .venv is incompatible - requires 64-bit Python 3.10-3.13 and healthy pip.
 set /p "REBUILD=Delete and rebuild .venv now? (Y/N): "
 if /i not "%REBUILD%"=="Y" exit /b 1
 rmdir /s /q "%VENV_DIR%"
@@ -49,7 +49,7 @@ if not defined SYS_PY (
 )
 if not defined SYS_PY (
     echo.
-    echo [TinyTufan] A supported 64-bit Python 3.10-3.13 was not found.
+    echo [Tufan] A supported 64-bit Python 3.10-3.13 was not found.
     echo   Python 3.14+ is not yet verified with PySide6 / PyInstaller pins.
     echo   Quick fix - copy and paste this in PowerShell:
     echo     winget install Python.Python.3.12
@@ -62,7 +62,7 @@ if not defined SYS_PY (
 echo [1/3] Creating virtual environment .venv...
 %SYS_PY% -m venv "%VENV_DIR%"
 if errorlevel 1 (
-    echo [TinyTufan] Failed to create virtual environment.
+    echo [Tufan] Failed to create virtual environment.
     pause
     exit /b 1
 )
@@ -77,12 +77,12 @@ echo [2/3] Dependencies ready.
 goto launch_app
 
 :install_deps
-echo [2/3] Installing TinyTufan dependencies - about 85 MB download, first time only...
+echo [2/3] Installing Tufan dependencies - about 85 MB download, first time only...
 "%VENV_PY%" -m pip install --upgrade pip --disable-pip-version-check >nul 2>&1
 "%VENV_PY%" -m pip install --disable-pip-version-check -r "%REQ_FILE%"
 if errorlevel 1 (
     echo.
-    echo [TinyTufan] Dependency install failed. Check your internet connection and retry.
+    echo [Tufan] Dependency install failed. Check your internet connection and retry.
     echo.
     pause
     exit /b 1
@@ -90,7 +90,7 @@ if errorlevel 1 (
 copy /y "%REQ_FILE%" "%REQ_STAMP%" >nul
 
 :launch_app
-echo [3/3] Starting TinyTufan...
+echo [3/3] Starting Tufan...
 if "%DEBUG_MODE%"=="1" goto launch_debug
 
 if exist "%VENV_PYW%" (

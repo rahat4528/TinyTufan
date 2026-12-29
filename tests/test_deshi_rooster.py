@@ -9,10 +9,10 @@ from pathlib import Path
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QImage, QPainter
 
-from tinytufan.pet.rooster_animation import RoosterAnimator
-from tinytufan.pet.rooster_painter import RoosterPainter
-from tinytufan.ui.pet_window import ROOSTER_SKIN_ID, PetWindow
-from tinytufan.voice.animal_audio import RoosterSoundManager, compute_wav_envelope
+from tufan.pet.rooster_animation import RoosterAnimator
+from tufan.pet.rooster_painter import RoosterPainter
+from tufan.ui.pet_window import ROOSTER_SKIN_ID, PetWindow
+from tufan.voice.animal_audio import RoosterSoundManager, compute_wav_envelope
 
 
 def _write_test_wav(path: Path, seconds: float = 0.5, rate: int = 8000) -> None:
@@ -118,13 +118,13 @@ def test_rooster_full_app_features_integration(qtbot, tmp_path) -> None:
     from datetime import datetime
     from PySide6.QtCore import QPointF
     from PySide6.QtGui import QMouseEvent
-    from tinytufan.features.dnd import is_dnd_active
-    from tinytufan.features.scheduler import FeatureScheduler
-    from tinytufan.pet.moods import Mood
-    from tinytufan.pet.states import PetState
-    from tinytufan.storage.database import AppSettings, Storage
+    from tufan.features.dnd import is_dnd_active
+    from tufan.features.scheduler import FeatureScheduler
+    from tufan.pet.moods import Mood
+    from tufan.pet.states import PetState
+    from tufan.storage.database import AppSettings, Storage
 
-    storage = Storage(tmp_path / "tinytufan.db")
+    storage = Storage(tmp_path / "tufan.db")
     t = [0.0]
     try:
         settings = AppSettings(skin=ROOSTER_SKIN_ID, focus_minutes=1, dnd_enabled=False)

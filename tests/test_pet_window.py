@@ -3,12 +3,12 @@
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QImage, QMouseEvent, QPainter
 
-from tinytufan.pet.moods import ALL_MOODS, Mood, MoodEngine
-from tinytufan.pet.rooster_animation import RoosterAnimator
-from tinytufan.pet.rooster_painter import CANVAS_HEIGHT, CANVAS_WIDTH, RoosterPainter
-from tinytufan.pet.states import PetState
-from tinytufan.ui.pet_window import PetWindow
-from tinytufan.ui.tray import TrayController, build_tray_icon
+from tufan.pet.moods import ALL_MOODS, Mood, MoodEngine
+from tufan.pet.rooster_animation import RoosterAnimator
+from tufan.pet.rooster_painter import CANVAS_HEIGHT, CANVAS_WIDTH, RoosterPainter
+from tufan.pet.states import PetState
+from tufan.ui.pet_window import PetWindow
+from tufan.ui.tray import TrayController, build_tray_icon
 
 
 def test_pet_window_flags_and_transparency(qtbot) -> None:

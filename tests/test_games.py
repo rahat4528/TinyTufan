@@ -2,14 +2,14 @@
 
 import random
 
-from tinytufan.games.logic import (
+from tufan.games.logic import (
     CatchMeGame,
     GuessMyNumber,
     RockPaperScissors,
     RpsChoice,
     dodge_position,
 )
-from tinytufan.pet.physics import ScreenRect
+from tufan.pet.physics import ScreenRect
 
 
 def test_rock_paper_scissors_scores_and_resets() -> None:

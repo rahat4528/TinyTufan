@@ -5,15 +5,15 @@ import threading
 import wave
 from pathlib import Path
 
-from tinytufan.voice.base import BANGLA_VOICE_NAME, VoiceSettings, sanitize_bangla_text
-from tinytufan.voice.cache import AudioCache
-from tinytufan.voice.engine import (
+from tufan.voice.base import BANGLA_VOICE_NAME, VoiceSettings, sanitize_bangla_text
+from tufan.voice.cache import AudioCache
+from tufan.voice.engine import (
     VoiceEngine,
     build_bangla_ssml,
     scale_pcm_wav_volume,
     synthesize_azure_bangla,
 )
-from tinytufan.voice.fake import FakeVoiceEngine
+from tufan.voice.fake import FakeVoiceEngine
 
 
 def test_sanitize_bangla_text_removes_app_and_file_names() -> None:

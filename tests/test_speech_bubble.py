@@ -3,8 +3,8 @@
 from PySide6.QtCore import QRect
 from PySide6.QtGui import QGuiApplication
 
-from tinytufan.ui.apology_dialog import ApologyDialog
-from tinytufan.ui.speech_bubble import SpeechBubble
+from tufan.ui.apology_dialog import ApologyDialog
+from tufan.ui.speech_bubble import SpeechBubble
 
 
 def test_speech_bubble_stays_within_screen_bounds(qtbot) -> None:

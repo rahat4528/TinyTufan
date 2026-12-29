@@ -1,1 +1,1 @@
-"""Automated test suite for TinyTufan."""
+"""Automated test suite for Tufan."""

@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.ui.settings_window import SettingsWindow
+from tufan.storage.database import AppSettings, Storage
+from tufan.ui.settings_window import SettingsWindow
 
 
 def test_settings_window_saves_to_sqlite(qtbot, tmp_path: Path) -> None:

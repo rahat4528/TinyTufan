@@ -1,7 +1,7 @@
 """Unit tests for geometry-only WindowWalker (window-top walking and close/move reaction)."""
 
-from tinytufan.monitors.window_tops import WindowTop, WindowWalker
-from tinytufan.pet.physics import ScreenRect
+from tufan.monitors.window_tops import WindowTop, WindowWalker
+from tufan.pet.physics import ScreenRect
 
 
 SCREEN = ScreenRect(0.0, 0.0, 1920.0, 1040.0)

@@ -7,13 +7,13 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.ui.pet_window import PetWindow
-from tinytufan.ui.settings_window import SettingsWindow
-from tinytufan.ui.theme import BG_DARK, TEAL, RED, dialog_stylesheet
-from tinytufan.voice.base import VoiceSettings
-from tinytufan.voice.cache import AudioCache
-from tinytufan.voice.engine import VoiceEngine, build_bangla_ssml
+from tufan.storage.database import AppSettings, Storage
+from tufan.ui.pet_window import PetWindow
+from tufan.ui.settings_window import SettingsWindow
+from tufan.ui.theme import BG_DARK, TEAL, RED, dialog_stylesheet
+from tufan.voice.base import VoiceSettings
+from tufan.voice.cache import AudioCache
+from tufan.voice.engine import VoiceEngine, build_bangla_ssml
 
 
 def test_build_bangla_ssml_includes_rate_and_pitch() -> None:

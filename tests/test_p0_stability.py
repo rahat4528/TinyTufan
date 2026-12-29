@@ -9,13 +9,13 @@ from pathlib import Path
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 
-from tinytufan.app.logging_setup import install_crash_hooks, redact_secrets
-from tinytufan.features.scheduler import FeatureScheduler
-from tinytufan.pet.moods import Mood
-from tinytufan.pet.states import PetState
-from tinytufan.storage.database import AppSettings
-from tinytufan.ui.pet_window import PetWindow
-from tinytufan.ui.snooze_dialog import SnoozeDialog
+from tufan.app.logging_setup import install_crash_hooks, redact_secrets
+from tufan.features.scheduler import FeatureScheduler
+from tufan.pet.moods import Mood
+from tufan.pet.states import PetState
+from tufan.storage.database import AppSettings
+from tufan.ui.pet_window import PetWindow
+from tufan.ui.snooze_dialog import SnoozeDialog
 
 
 def _ev(ev_type, btns=Qt.MouseButton.LeftButton) -> QMouseEvent:

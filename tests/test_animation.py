@@ -1,10 +1,10 @@
-"""Unit tests for TinyTufan's Deshi rooster animation controller."""
+"""Unit tests for Tufan's Deshi rooster animation controller."""
 
 import random
 
-from tinytufan.pet.moods import Mood
-from tinytufan.pet.rooster_animation import RoosterAnimator
-from tinytufan.pet.states import PetState
+from tufan.pet.moods import Mood
+from tufan.pet.rooster_animation import RoosterAnimator
+from tufan.pet.states import PetState
 
 
 def test_breathing_oscillates_smoothly() -> None:

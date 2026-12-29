@@ -8,8 +8,8 @@ import sys
 
 import pytest
 
-from tinytufan.app.logging_setup import redact_secrets
-from tinytufan.features.ai_chat import (
+from tufan.app.logging_setup import redact_secrets
+from tufan.features.ai_chat import (
     INTERACTIONS_URL,
     MAX_INLINE_AUDIO_BYTES,
     AiChatError,
@@ -18,10 +18,10 @@ from tinytufan.features.ai_chat import (
     send_audio_message,
     send_text_message,
 )
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.ui.ai_chat_dialog import AiChatDialog
-from tinytufan.ui.pet_window import PetWindow
-from tinytufan.ui.settings_window import SettingsWindow
+from tufan.storage.database import AppSettings, Storage
+from tufan.ui.ai_chat_dialog import AiChatDialog
+from tufan.ui.pet_window import PetWindow
+from tufan.ui.settings_window import SettingsWindow
 
 
 def test_parse_reply_and_extract_interactions_steps() -> None:
@@ -109,7 +109,7 @@ def test_gemini_key_redacted_and_dpapi_persisted(tmp_path) -> None:
     leaked = "err AIzaSyD1234567890abcdefghijKLMN oops"
     assert "AIzaSyD1234567890abcdefghijKLMN" not in redact_secrets(leaked)
 
-    storage = Storage(tmp_path / "tinytufan.db")
+    storage = Storage(tmp_path / "tufan.db")
     try:
         s = AppSettings(
             ai_chat_enabled=True,
@@ -133,7 +133,7 @@ def test_gemini_key_redacted_and_dpapi_persisted(tmp_path) -> None:
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows DPAPI encryption requires win32")
 def test_dpapi_encrypts_api_keys_at_rest_on_windows(tmp_path) -> None:
-    storage = Storage(tmp_path / "tinytufan_dpapi.db")
+    storage = Storage(tmp_path / "tufan_dpapi.db")
     try:
         storage.save_settings(AppSettings(gemini_api_key="AIzaSyDpapiCheck123456789"))
         raw_val = storage._conn.execute(

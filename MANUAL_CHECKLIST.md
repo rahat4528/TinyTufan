@@ -1,15 +1,14 @@
-# Manual Windows Verification Checklist (`2.0.0-rc.1` → `v2.0.0`)
+# Manual Windows Verification Checklist (`1.2.0-rc.1` → `v1.2.0`)
 
-Run through these checks on clean Windows 10/11 before publishing `v2.0.0`:
+Run through these checks on Windows 10/11 before publishing `v1.2.0`:
 
 | # | Check | Steps | Expected Result |
 |---|---|---|---|
-| 1 | Clean path with spaces + `install.bat` | Extract the portable ZIP to e.g. `C:\Test Folder\TinyTufan\`, run `install.bat` | Copies verified build to `%LOCALAPPDATA%\TinyTufan`, stamps `.tinytufan_install`, creates shortcuts, launches Deshi Rooster |
-| 2 | Source launch (`run.bat`) with & without Python | Test `run.bat` with missing Python and with 64-bit Python 3.10–3.13 | Missing Python prints `winget` command and exits 1; supported Python creates `.venv`, validates pip, launches cleanly |
-| 3 | Uninstall answering `N` then `Y` | Run `%LOCALAPPDATA%\TinyTufan\uninstall.bat`: first cancel (`N`), then re-run confirming uninstall (`Y`) and keeping data (`N`) or deleting (`Y`) | First `N` cancels safely without deleting files; confirmed `Y` removes `%LOCALAPPDATA%\TinyTufan` safely from `%TEMP%` and honors `Y/N` for `%APPDATA%\TinyTufan` |
-| 4 | Single instance & tray safety | Launch `TinyTufan.exe` twice; test Tray **Show**, **Bring back (reset position)**, **Click-through**, **Do Not Disturb**, **Quit** | Second launch surfaces existing rooster; tray controls toggle click-through and recover off-screen position |
-| 5 | Global hotkey & contrast | Press `Ctrl+Alt+T`; open Settings & Stats in dark mode | `Ctrl+Alt+T` toggles visibility cleanly; all text, tabs, and charts remain crisp in dark mode |
-| 6 | Drag, fall, tumble & persistent upset | Drag gently, fling hard, double-click while perched → restart → **Say sorry** or type `দুঃখিত` | Swings legs when perched, tumbles cleanly, stays upset across restart, unlocks games after apology |
-| 7 | All moods & real WAV sounds | Trigger moods via **Play → Moods**; test with empty `rooster-sounds/` and with sample `crow_1.wav` | 7 reactive moods + `content` show distinct visuals; Volume slider scales WAV loudness; missing-WAV notice appears once without overwriting main bubble |
-| 8 | Games, reminders, focus & DND | Play RPS, Guess My Number, Catch Me; test snooze 5/10/30m, Focus Timer, deadlines & DND quiet hours | Games open/win/lose/close safely (double-clicking Catch Me never tumbles); DND suppresses AI/alert popups cleanly |
-| 9 | Multi-monitor, DPI & 2-hour idle | Check 100–200% scaling, moved taskbar, full-screen video, sleep/wake, 2-hour idle Task Manager check | Rooster stays clamped on screen, survives sleep/wake, keeps flat CPU/RAM, exits cleanly on Quit |
+| 1 | Portable ZIP on clean PC (no Python) | Unzip `Tufan-portable.zip` into a path with spaces (e.g. `C:\Test Folder\Tufan\`) → double-click `Tufan.exe` | Tufan (`93×124 px`) appears with rooster icon and tray icon — zero console window, no Python needed |
+| 2 | Developer fresh clone | `git clone` → `.\run.bat` (test with and without Python) | Missing Python prints `winget` command; Python `3.10–3.13` (64-bit) creates `.venv` and launches Tufan |
+| 3 | Sound, `Test sound`, Mute & DND | Right-click → **Crow now!**; open **Settings → Sound → Test sound**; test Volume slider, **Mute**, and **Do Not Disturb** | Real rooster crow plays immediately; Volume scales loudness; Mute and DND completely silence audio |
+| 4 | Legacy data migration | Start with existing `%APPDATA%\TinyTufan\tinytufan.db` | Settings, reminders, tasks, deadlines, DPAPI keys, and custom WAVs appear in `%APPDATA%\Tufan\tufan.db`; old folder remains intact |
+| 5 | Every menu item & Settings tab | Click Play (RPS, Guess, Catch Me), Feed, Pet, Moods, Focus, Reminders, To-Do, Deadlines, Stats, Daily Summary, all 5 Settings tabs (light & dark) | Every dialog opens cleanly on top with crisp contrast and zero crashes |
+| 6 | Study Mode with real PDF reader | **Start Study Mode...** → pick a `.pdf` (25 min or No limit) → Alt+Tab away → close PDF with `X` → try `Esc`/`Alt+F4` on Study Bar → **Exit Study Mode → Yes, Exit** | PDF opens & stays focused; dragging/menus/games locked; closing PDF reopens (capped at 3); exit records whole minutes to Focus Statistics |
+| 7 | Optional `scripts/uninstall.bat` | Run `.\scripts\install.bat`, then `%LOCALAPPDATA%\Tufan\uninstall.bat` answering `N` then `Y` | First `N` cancels safely; `Y` removes `%LOCALAPPDATA%\Tufan`, shortcuts, and Run keys while honoring `Y/N` for `%APPDATA%\Tufan` |
+| 8 | Hotkey, DPI, multi-monitor & 2-hour idle | Press `Ctrl+Alt+T`; check 100–200% scaling, moved taskbar, sleep/wake, 2-hour Task Manager CPU/RAM | Never clips off-screen, flat idle memory, exits cleanly on **Quit Tufan** |

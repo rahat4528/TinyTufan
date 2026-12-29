@@ -4,15 +4,15 @@ from datetime import date, datetime
 
 from PySide6.QtCore import QRect
 
-from tinytufan.app.hotkey import MOD_ALT, MOD_CONTROL, MOD_SHIFT, parse_hotkey
-from tinytufan.features.daily_summary import build_daily_summary, is_summary_due
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.ui.settings_window import SettingsWindow
-from tinytufan.ui.speech_bubble import SpeechBubble
+from tufan.app.hotkey import MOD_ALT, MOD_CONTROL, MOD_SHIFT, parse_hotkey
+from tufan.features.daily_summary import build_daily_summary, is_summary_due
+from tufan.storage.database import AppSettings, Storage
+from tufan.ui.settings_window import SettingsWindow
+from tufan.ui.speech_bubble import SpeechBubble
 
 
 def test_daily_summary_due_and_counts(tmp_path) -> None:
-    storage = Storage(tmp_path / "tinytufan.db")
+    storage = Storage(tmp_path / "tufan.db")
     try:
         s = AppSettings(daily_summary_enabled=True, daily_summary_time="20:00", last_summary_date="")
         assert is_summary_due(s, datetime(2026, 12, 29, 19, 59)) is False
@@ -61,7 +61,7 @@ def test_bubble_font_size_and_long_bangla_clamping(qtbot, tmp_path) -> None:
     assert bubble.width() <= 400
     assert bubble.height() <= 900
 
-    storage = Storage(tmp_path / "tinytufan.db")
+    storage = Storage(tmp_path / "tufan.db")
     try:
         s = AppSettings(bubble_font_size=14, daily_summary_enabled=False, hotkey_combo="Ctrl+Shift+K")
         storage.save_settings(s)

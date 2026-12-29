@@ -6,17 +6,17 @@ import urllib.error
 
 import pytest
 
-from tinytufan.app.logging_setup import redact_secrets
-from tinytufan.app.updater import (
+from tufan.app.logging_setup import redact_secrets
+from tufan.app.updater import (
     UpdateCheckError,
     check_for_update,
     is_newer_version,
     parse_version,
 )
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.ui.friend_pet import FriendPetWindow, pick_companion_skin
-from tinytufan.ui.pet_window import PetWindow
-from tinytufan.ui.settings_window import SettingsWindow
+from tufan.storage.database import AppSettings, Storage
+from tufan.ui.friend_pet import FriendPetWindow, pick_companion_skin
+from tufan.ui.pet_window import PetWindow
+from tufan.ui.settings_window import SettingsWindow
 
 
 def test_version_comparison() -> None:
@@ -77,7 +77,7 @@ def test_update_check_manifest_and_https_guard() -> None:
 
 def test_github_token_redacted_and_dpapi_persisted(tmp_path) -> None:
     assert "github_pat_secret999" not in redact_secrets("err github_pat_secret999 oops")
-    storage = Storage(tmp_path / "tinytufan.db")
+    storage = Storage(tmp_path / "tufan.db")
     try:
         s = AppSettings(
             second_pet_enabled=True,

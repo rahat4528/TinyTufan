@@ -5,17 +5,17 @@ from datetime import date, datetime
 
 import pytest
 
-from tinytufan.features.deadlines import check_deadline_nudges, days_remaining, format_countdown_label
-from tinytufan.features.dnd import is_dnd_active, is_in_quiet_window
-from tinytufan.storage.backup import (
+from tufan.features.deadlines import check_deadline_nudges, days_remaining, format_countdown_label
+from tufan.features.dnd import is_dnd_active, is_in_quiet_window
+from tufan.storage.backup import (
     EXCLUDED_SECRET_KEYS,
     BackupError,
     export_backup,
     restore_backup,
     validate_backup,
 )
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.ui.deadlines_dialog import DeadlinesDialog
+from tufan.storage.database import AppSettings, Storage
+from tufan.ui.deadlines_dialog import DeadlinesDialog
 
 
 def test_dnd_manual_and_scheduled_quiet_hours() -> None:
@@ -36,7 +36,7 @@ def test_dnd_manual_and_scheduled_quiet_hours() -> None:
 
 
 def test_backup_excludes_keys_validates_and_saves_before_restore(tmp_path) -> None:
-    db = tmp_path / "tinytufan.db"
+    db = tmp_path / "tufan.db"
     backup_file = tmp_path / "export.json"
     storage = Storage(db)
     try:
@@ -96,7 +96,7 @@ def test_backup_excludes_keys_validates_and_saves_before_restore(tmp_path) -> No
 
 
 def test_deadline_countdown_milestones_and_dialog(qtbot, tmp_path) -> None:
-    storage = Storage(tmp_path / "tinytufan.db")
+    storage = Storage(tmp_path / "tufan.db")
     try:
         today = date(2026, 12, 29)
         d7 = storage.add_deadline("Physics", "2027-01-05")

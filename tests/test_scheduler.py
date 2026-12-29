@@ -2,9 +2,9 @@
 
 from datetime import datetime, timedelta
 
-from tinytufan.features.scheduler import FeatureScheduler
-from tinytufan.monitors.system import BatteryStatus
-from tinytufan.storage.database import AppSettings, Reminder
+from tufan.features.scheduler import FeatureScheduler
+from tufan.monitors.system import BatteryStatus
+from tufan.storage.database import AppSettings, Reminder
 
 
 class FakeClock:

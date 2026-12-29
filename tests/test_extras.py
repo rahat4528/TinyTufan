@@ -3,11 +3,11 @@
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QImage, QPainter
 
-from tinytufan.pet.physics import PetPhysics
-from tinytufan.pet.rooster_animation import RoosterAnimator
-from tinytufan.pet.rooster_painter import CANVAS_HEIGHT, CANVAS_WIDTH, RoosterPainter
-from tinytufan.ui.pet_window import PetWindow
-from tinytufan.ui.tray import TrayController
+from tufan.pet.physics import PetPhysics
+from tufan.pet.rooster_animation import RoosterAnimator
+from tufan.pet.rooster_painter import CANVAS_HEIGHT, CANVAS_WIDTH, RoosterPainter
+from tufan.ui.pet_window import PetWindow
+from tufan.ui.tray import TrayController
 
 
 def test_size_slider_scales_window_and_foot_padding_proportionally(qtbot) -> None:

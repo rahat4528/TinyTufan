@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import sqlite3
 from pathlib import Path
 
-from tinytufan.storage.database import Storage, parse_ignored_apps, parse_weekly_days
+from tufan.storage.database import Storage, parse_ignored_apps, parse_weekly_days
 
 
 def test_weekly_reminder_advances_to_next_chosen_day(tmp_path: Path) -> None:
@@ -68,8 +68,8 @@ def test_parse_ignored_apps_and_weekly_days() -> None:
 
 
 def test_health_breaks_do_not_pile_up_and_wait_during_focus() -> None:
-    from tinytufan.features.scheduler import FeatureScheduler
-    from tinytufan.storage.database import AppSettings
+    from tufan.features.scheduler import FeatureScheduler
+    from tufan.storage.database import AppSettings
 
     t = [0.0]
     cfg = AppSettings(

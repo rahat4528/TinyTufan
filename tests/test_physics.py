@@ -1,13 +1,13 @@
 """Unit tests for Tufan's physics engine, state transitions, and multi-monitor bounds."""
 
-from tinytufan.pet.moods import Mood
-from tinytufan.pet.physics import (
+from tufan.pet.moods import Mood
+from tufan.pet.physics import (
     PetPhysics,
     ScreenRect,
     clamp_position_to_screens,
     pick_screen_for_point,
 )
-from tinytufan.pet.states import PetState
+from tufan.pet.states import PetState
 
 
 PRIMARY = ScreenRect(0.0, 0.0, 1920.0, 1040.0)

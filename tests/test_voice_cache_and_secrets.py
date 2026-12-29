@@ -6,15 +6,15 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.storage.secrets import (
+from tufan.storage.database import AppSettings, Storage
+from tufan.storage.secrets import (
     consume_plain_fallback_warning,
     is_secret_unprotected,
     protect_secret,
     unprotect_secret,
 )
-from tinytufan.ui.settings_window import SettingsWindow
-from tinytufan.voice.cache import AudioCache
+from tufan.ui.settings_window import SettingsWindow
+from tufan.voice.cache import AudioCache
 
 
 def test_secret_protection_roundtrip() -> None:
@@ -34,8 +34,8 @@ def test_secret_protection_roundtrip() -> None:
 
 def test_plain_fallback_marks_value_and_warns_visibly(qtbot, tmp_path: Path, caplog) -> None:
     consume_plain_fallback_warning()
-    with caplog.at_level(logging.WARNING, logger="tinytufan.secrets"):
-        with patch("tinytufan.storage.secrets.sys.platform", "linux"):
+    with caplog.at_level(logging.WARNING, logger="tufan.secrets"):
+        with patch("tufan.storage.secrets.sys.platform", "linux"):
             marked = protect_secret("fallback-key-999")
     assert marked == "plain:fallback-key-999"
     assert is_secret_unprotected(marked) is True
@@ -47,7 +47,7 @@ def test_plain_fallback_marks_value_and_warns_visibly(qtbot, tmp_path: Path, cap
     db_path = tmp_path / "fallback.db"
     store = Storage(db_path)
     try:
-        with patch("tinytufan.storage.secrets.sys.platform", "linux"):
+        with patch("tufan.storage.secrets.sys.platform", "linux"):
             store.save_settings(AppSettings(azure_speech_key="fallback-key-999"))
         assert store.has_unprotected_secrets() is True
         dlg = SettingsWindow(store, store.load_settings())

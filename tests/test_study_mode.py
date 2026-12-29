@@ -8,19 +8,19 @@ import pytest
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QCloseEvent, QKeyEvent, QMouseEvent
 
-from tinytufan.features.study_mode import (
+from tufan.features.study_mode import (
     StudyModeController,
     WindowCandidate,
     build_launch_command,
     describe_preferred_reader,
     validate_pdf_file,
 )
-from tinytufan.pet.moods import Mood
-from tinytufan.pet.states import PetState
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.ui.pet_window import PetWindow
-from tinytufan.ui.study_mode_ui import StudyBarWindow, StudyLauncherDialog, format_elapsed
-from tinytufan.ui.tray import TrayController
+from tufan.pet.moods import Mood
+from tufan.pet.states import PetState
+from tufan.storage.database import AppSettings, Storage
+from tufan.ui.pet_window import PetWindow
+from tufan.ui.study_mode_ui import StudyBarWindow, StudyLauncherDialog, format_elapsed
+from tufan.ui.tray import TrayController
 
 
 class FakeWindowBackend:
