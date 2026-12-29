@@ -22,6 +22,7 @@ from tufan.features.ai_chat import (
     send_audio_message,
     send_text_message,
 )
+from tufan.features.assistant_commands import AssistantCommand, parse_local_command
 from tufan.ui.speech_bubble import choose_bilingual_font
 from tufan.ui.theme import danger_button_style, dialog_stylesheet, secondary_button_style
 from tufan.voice.recorder import PushToTalkRecorder, RecorderError
@@ -31,6 +32,7 @@ class AiChatDialog(QDialog):
     """Compact chat window with explicit Push-to-Talk microphone button (never always-on)."""
 
     reply_received = Signal(str, str)       # (reply_text, action)
+    local_command_requested = Signal(object)  # AssistantCommand (offline-first, allowlisted)
     error_received = Signal(str)
     _bg_done = Signal(object, str)          # (AiReply | None, error_msg)
 
@@ -61,8 +63,11 @@ class AiChatDialog(QDialog):
         self.setFont(choose_bilingual_font(9))
 
         self._privacy = QLabel(
-            "Privacy: Off by default. Only your typed message or push-to-talk clip "
-            "is sent to Gemini (store=false). No screenshots, app names, or background listening.",
+            "Privacy & Speech: Off by default. Local commands (time, tasks, Reels, timer, reminder, "
+            "focus, DND, web search, allowlisted apps) run offline with zero API calls. "
+            "Push-to-Talk records locally via Windows MCI and sends ONLY that clip to Gemini (store=false) "
+            "for English or Bangla understanding; temp WAV is deleted immediately. "
+            "Tufan replies with text bubbles + real rooster sounds only (never arbitrary shell commands).",
             self,
         )
         self._privacy.setWordWrap(True)
@@ -99,6 +104,7 @@ class AiChatDialog(QDialog):
         self._ptt_btn.pressed.connect(self._on_ptt_press)
         self._ptt_btn.released.connect(self._on_ptt_release)
 
+        self._mic_indicator = QLabel("Mic: Off (Push-to-Talk only)", self)
         self._status = QLabel("", self)
 
         input_row = QHBoxLayout()
@@ -107,13 +113,24 @@ class AiChatDialog(QDialog):
 
         ptt_row = QHBoxLayout()
         ptt_row.addWidget(self._ptt_btn)
+        ptt_row.addWidget(self._mic_indicator)
         ptt_row.addWidget(self._status, 1)
+
+        from PySide6.QtWidgets import QCheckBox
+
+        self._wake_cb = QCheckBox(
+            'Optional "Hey Tufan" wake word (off by default — requires local wake-word engine, not bundled)',
+            self,
+        )
+        self._wake_cb.setEnabled(False)
+        self._wake_cb.setChecked(False)
 
         root = QVBoxLayout(self)
         root.addWidget(self._privacy)
         root.addWidget(self._transcript, 1)
         root.addLayout(input_row)
         root.addLayout(ptt_row)
+        root.addWidget(self._wake_cb)
 
         self._ptt_cap = QTimer(self)
         self._ptt_cap.setSingleShot(True)
@@ -152,11 +169,20 @@ class AiChatDialog(QDialog):
             return False
         return True
 
+    def append_assistant_reply(self, text: str) -> None:
+        self._append_line("Tufan", text)
+
     def _on_send(self) -> None:
         if self._busy:
             return
         text = self._input.text().strip()
         if not text:
+            return
+        local_cmd = parse_local_command(text)
+        if local_cmd is not None:
+            self._input.clear()
+            self._append_line("You", text)
+            self.local_command_requested.emit(local_cmd)
             return
         if not self._guard_ready():
             return
@@ -185,6 +211,7 @@ class AiChatDialog(QDialog):
             return
         self._ptt_btn.setText("⏹ Release to Send")
         self._ptt_btn.setStyleSheet(danger_button_style())
+        self._mic_indicator.setText("● MIC ON")
         self._status.setText("Recording (max 20s)...")
         self._ptt_cap.start()
 
@@ -194,6 +221,7 @@ class AiChatDialog(QDialog):
             return
         self._ptt_btn.setText("🎤 Hold to Talk")
         self._ptt_btn.setStyleSheet(secondary_button_style(self._dark_mode))
+        self._mic_indicator.setText("Mic: Off (Push-to-Talk only)")
         try:
             wav_bytes = self._recorder.stop()
         except RecorderError as exc:
