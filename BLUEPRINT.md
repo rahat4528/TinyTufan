@@ -17,7 +17,7 @@ A playful, polished Python desktop companion for Windows featuring a realistic a
 
 ## 4. Audio and Language
 - Bilingual English and Bangla UI/bubbles (`lang`: `en`, `bn`, `both`).
-- Rooster mode uses **real bring-your-own WAV recordings** (`crow_1..5.wav`, `cluck_1..2.wav`, `alarm_1..2.wav` in `rooster-sounds/`) scaled by Settings volume with ≥20 s crow gap, never synthetic/AI rooster audio, with a one-time missing-files notice appended non-destructively.
+- Rooster mode ships 5 **Public Domain real starter WAV recordings** (`crow_1..2.wav`, `cluck_1..2.wav`, `alarm_1.wav` in `rooster-sounds/`, not confirmed as Bangladeshi Deshi breed; users can replace/add `crow_1..5.wav`, `cluck_1..2.wav`, `alarm_1..2.wav`), scaled by Settings volume with ≥20 s crow gap, never synthetic/AI rooster audio, with a one-time missing-files notice appended non-destructively.
 - Offline Windows SAPI and optional online Azure `bn-BD-PradeepNeural` remain cleanly gated and strictly validated against `KNOWN_AZURE_REGIONS` to prevent host injection.
 
 ## 5. Menu and Games

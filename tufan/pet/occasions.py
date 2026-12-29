@@ -9,7 +9,7 @@ from tufan.pet.dialogue import BilingualLine
 
 TIME_GREETINGS: dict[str, tuple[BilingualLine, ...]] = {
     "morning": (
-        BilingualLine("Good morning! Stretch those paws and let's start strong.", "সুপ্রভাত! একটু আড়মোড়া ভেঙে দারুণভাবে দিনটা শুরু করো।"),
+        BilingualLine("Good morning! Stretch those wings and let's start strong.", "সুপ্রভাত! একটু আড়মোড়া ভেঙে দারুণভাবে দিনটা শুরু করো।"),
         BilingualLine("Morning sunshine! Ready for a good day?", "সকালের মিষ্টি রোদ! আজকে দারুণ একটা দিন হোক।"),
     ),
     "afternoon": (

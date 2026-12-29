@@ -60,6 +60,8 @@ class PetWindow(QWidget):
     ai_chat_requested = Signal()
     todo_requested = Signal()
     stats_requested = Signal()
+    reels_requested = Signal()
+    reels_increment_requested = Signal()
     hide_requested = Signal()
     game_requested = Signal(str)
     mood_selected = Signal(object)
@@ -164,7 +166,7 @@ class PetWindow(QWidget):
         return self._scale_percent
 
     def set_scale_percent(self, percent: int) -> None:
-        """Scale Tufan smoothly between 60% and 180% with proportional paw ledge."""
+        """Scale Tufan smoothly between 60% and 180% with proportional claw ledge."""
         clamped = max(60, min(180, int(percent)))
         self._scale_percent = clamped
         factor = clamped / 100.0
@@ -576,6 +578,16 @@ class PetWindow(QWidget):
         summary_action = QAction(_t("Daily Summary", "আজকের সারসংক্ষেপ"), prod_menu)
         summary_action.triggered.connect(self.daily_summary_requested.emit)
         prod_menu.addAction(summary_action)
+
+        prod_menu.addSeparator()
+
+        reels_inc_action = QAction(_t("+1 Instagram Reel", "+১ ইনস্টাগ্রাম রিল"), prod_menu)
+        reels_inc_action.triggered.connect(self.reels_increment_requested.emit)
+        prod_menu.addAction(reels_inc_action)
+
+        reels_action = QAction(_t("Reels Counter...", "রিলস কাউন্টার..."), prod_menu)
+        reels_action.triggered.connect(self.reels_requested.emit)
+        prod_menu.addAction(reels_action)
 
         # --- Settings group ---
         settings_menu = menu.addMenu(_t("Settings", "সেটিংস"))

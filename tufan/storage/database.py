@@ -115,6 +115,16 @@ class AppSettings:
     study_last_pdf_path: str = ""      # Last PDF opened in dedicated Study Mode
     study_reader_exe: str = ""         # Optional custom PDF reader exe for Study Mode
     study_default_minutes: int = 0     # 0 = count up, 1..240 = countdown target
+    study_silence_health_breaks: bool = False  # Silence water/eye/posture/stare alerts in Study Mode
+    reels_counter_enabled: bool = True
+    reels_daily_limit: int = 20        # 0 = no limit nudge
+    reels_hotkey_enabled: bool = False # Optional RegisterHotKey (+1 Reel)
+    reels_hotkey_combo: str = "Ctrl+Alt+R"
+    reels_limit_alerted_date: str = "" # YYYY-MM-DD when limit nudge already fired
+    eye_tracking_enabled: bool = False # Opt-in local webcam stare alert (lazy opencv-python)
+    eye_stare_seconds: int = 120       # 15..600 continuous seconds before gentle alert
+    startup_briefing_mode: str = "off" # "off", "once", or "always" (Cortana-inspired briefing)
+    startup_briefing_toast: bool = True
 
 
 @dataclass(frozen=True)
@@ -187,6 +197,11 @@ _BOOL_FIELDS = {
     "first_run_done",
     "start_with_windows",
     "is_upset",
+    "study_silence_health_breaks",
+    "reels_counter_enabled",
+    "reels_hotkey_enabled",
+    "eye_tracking_enabled",
+    "startup_briefing_toast",
 }
 _INT_FIELDS = {
     "voice_volume",
@@ -206,6 +221,8 @@ _INT_FIELDS = {
     "last_x",
     "last_y",
     "study_default_minutes",
+    "reels_daily_limit",
+    "eye_stare_seconds",
 }
 
 
@@ -329,6 +346,15 @@ class Storage:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS reels_daily (
+                    day TEXT PRIMARY KEY,
+                    count INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
 
     def load_settings(self) -> AppSettings:
         logger = logging.getLogger("tufan.storage")
@@ -378,6 +404,8 @@ class Storage:
             "pet_scale": (60, 180),
             "bubble_font_size": (8, 18),
             "study_default_minutes": (0, 240),
+            "reels_daily_limit": (0, 500),
+            "eye_stare_seconds": (15, 600),
         }
         for key, (lo, hi) in bounds.items():
             val = data[key]
@@ -393,6 +421,11 @@ class Storage:
 
         if data["skin"] != "deshi_rooster":
             data["skin"] = "deshi_rooster"
+
+        if data["startup_briefing_mode"] not in ("off", "once", "always"):
+            data["startup_briefing_mode"] = defaults["startup_briefing_mode"]
+            repaired.append("startup_briefing_mode")
+            logger.warning("Reset invalid startup_briefing_mode to %r", defaults["startup_briefing_mode"])
 
         reg = str(data.get("azure_speech_region", "")).strip().lower()
         if not is_valid_azure_region(reg):
@@ -732,19 +765,87 @@ class Storage:
         with self._conn:
             self._conn.execute("DELETE FROM deadlines WHERE id = ?", (deadline_id,))
 
+    # --- Daily Instagram Reels Counter ---
+
+    def _norm_day_iso(self, day: datetime | str | None = None) -> str:
+        if day is None:
+            return datetime.now().date().isoformat()
+        if isinstance(day, datetime):
+            return day.date().isoformat()
+        return str(day).strip()[:10]
+
+    def get_reels_count(self, day: datetime | str | None = None) -> int:
+        day_iso = self._norm_day_iso(day)
+        row = self._conn.execute(
+            "SELECT count FROM reels_daily WHERE day = ?", (day_iso,)
+        ).fetchone()
+        return int(row["count"]) if row is not None else 0
+
+    def adjust_reels_count(self, delta: int = 1, now: datetime | None = None) -> int:
+        dt = now or datetime.now()
+        day_iso = dt.date().isoformat()
+        stamp = dt.isoformat(timespec="seconds")
+        cur = self.get_reels_count(day_iso)
+        updated = max(0, cur + int(delta))
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO reels_daily (day, count, updated_at) VALUES (?, ?, ?)
+                ON CONFLICT(day) DO UPDATE SET count = excluded.count, updated_at = excluded.updated_at
+                """,
+                (day_iso, updated, stamp),
+            )
+        return updated
+
+    def reset_reels_count(self, day: datetime | str | None = None, now: datetime | None = None) -> None:
+        dt = now or datetime.now()
+        day_iso = self._norm_day_iso(day if day is not None else dt)
+        stamp = dt.isoformat(timespec="seconds")
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO reels_daily (day, count, updated_at) VALUES (?, 0, ?)
+                ON CONFLICT(day) DO UPDATE SET count = 0, updated_at = excluded.updated_at
+                """,
+                (day_iso, stamp),
+            )
+
+    def list_reels_daily(self, days: int = 7, today: datetime | None = None) -> list[tuple[str, int]]:
+        """Return [(YYYY-MM-DD, count), ...] for the last ``days`` days ending today."""
+        end_date = (today or datetime.now()).date()
+        totals = {(end_date - timedelta(days=i)).isoformat(): 0 for i in range(days - 1, -1, -1)}
+        rows = self._conn.execute("SELECT day, count FROM reels_daily").fetchall()
+        for r in rows:
+            day_key = str(r["day"])[:10]
+            if day_key in totals:
+                totals[day_key] = max(0, int(r["count"]))
+        return list(totals.items())
+
+    def list_all_reels_daily(self) -> list[dict[str, Any]]:
+        rows = self._conn.execute(
+            "SELECT day, count, updated_at FROM reels_daily ORDER BY day ASC"
+        ).fetchall()
+        return [
+            {"day": str(r["day"]), "count": max(0, int(r["count"])), "updated_at": str(r["updated_at"])}
+            for r in rows
+        ]
+
     def replace_all_data(
         self,
         reminders: list[dict[str, Any]],
         todos: list[dict[str, Any]],
         deadlines: list[dict[str, Any]],
         focus_sessions: list[dict[str, Any]],
+        reels_daily: list[dict[str, Any]] | None = None,
     ) -> None:
-        """Atomically replace reminders, tasks, deadlines, and focus sessions (used by restore)."""
+        """Atomically replace reminders, tasks, deadlines, focus sessions, and optional Reels counts."""
         with self._conn:
             self._conn.execute("DELETE FROM reminders")
             self._conn.execute("DELETE FROM todos")
             self._conn.execute("DELETE FROM deadlines")
             self._conn.execute("DELETE FROM focus_sessions")
+            if reels_daily is not None:
+                self._conn.execute("DELETE FROM reels_daily")
             for r in reminders:
                 rec = str(r.get("recurrence", "once")).strip().lower()
                 if rec not in ("once", "daily", "weekly"):
@@ -787,3 +888,19 @@ class Storage:
                         max(1, int(f.get("minutes", 1))),
                     ),
                 )
+            if reels_daily is not None:
+                for rd in reels_daily:
+                    day_iso = str(rd.get("day", "")).strip()[:10]
+                    if not day_iso:
+                        continue
+                    self._conn.execute(
+                        """
+                        INSERT INTO reels_daily (day, count, updated_at) VALUES (?, ?, ?)
+                        ON CONFLICT(day) DO UPDATE SET count = excluded.count, updated_at = excluded.updated_at
+                        """,
+                        (
+                            day_iso,
+                            max(0, int(rd.get("count", 0))),
+                            str(rd.get("updated_at", "")),
+                        ),
+                    )

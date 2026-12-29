@@ -112,7 +112,7 @@ def test_missing_sound_notice_appends_without_clobbering_message(qtbot, tmp_path
 
 
 def test_ai_reply_respects_dnd_and_sound_tab_byo_label(qtbot, tmp_path: Path) -> None:
-    """AI replies go through say() / DND gate and Sound tab clearly notes bring-your-own WAVs."""
+    """AI replies go through say() / DND gate and Sound tab clearly describes real WAVs."""
     # Verify DND gate stops say()-style routing
     settings = AppSettings(dnd_enabled=True)
     called: list[str] = []

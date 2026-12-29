@@ -21,9 +21,9 @@ flowchart LR
 |---|---|
 | `tufan/app/` | Startup (`bootstrap.py`), logging & crash hooks, single-instance guard, autostart (w/ legacy migration), global hotkey, check-only updater |
 | `tufan/pet/` | Rooster drawing (`rooster_painter.py`), unified animation (`rooster_animation.py`), physics, moods, dialogue lines, festivals, edge climbing |
-| `tufan/ui/` | Pet window (`93 × 124` default), companion friend, speech bubble, tray icon, Settings (`Test sound`), Study Mode launcher/HUD, First-Run Guide, games, To-Do, Deadlines, Stats, AI Chat |
-| `tufan/features/` | Scheduler, dedicated Study Mode focus guard (`study_mode.py`), Do Not Disturb, Deadlines countdown, Daily Summary, optional Gemini AI chat client |
-| `tufan/monitors/` | Battery & active process name (`system.py`), geometry-only window tops (`window_tops.py`) |
+| `tufan/ui/` | Pet window (`93 × 124` default), companion friend, speech bubble, tray icon, Settings (`Test sound`), Study Mode launcher/HUD, First-Run Guide, Startup Briefing, Reels Counter, games, To-Do, Deadlines, Stats, AI Chat |
+| `tufan/features/` | Scheduler, dedicated Study Mode focus guard (`study_mode.py`), Daily Instagram Reels counter (`reels.py`), Cortana-inspired Startup Briefing (`startup_briefing.py`), Do Not Disturb, Deadlines countdown, Daily Summary, optional Gemini AI chat client |
+| `tufan/monitors/` | Battery & active process name (`system.py`), geometry-only window tops (`window_tops.py`), optional local webcam stare detector (`eye_tracker.py`) |
 | `tufan/voice/` | Real rooster WAV manager (`animal_audio.py`), PCM volume scaling, legacy TTS adapters, cache, PTT recorder |
 | `tufan/games/` | Pure-Python logic for Rock Paper Scissors, Guess My Number, and Catch Me |
 | `tufan/storage/` | SQLite database (`tufan.db`), safe copy-only legacy migration (`migration.py`), Windows DPAPI secret encryption, secret-free JSON backup/restore (accepts legacy `tinytufan-backup`) |

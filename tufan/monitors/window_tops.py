@@ -91,7 +91,7 @@ class WindowWalker:
         windows: list[WindowTop],
         screen: ScreenRect,
     ) -> WindowTop | None:
-        """Pick the closest visible window whose top edge fits under Tufan's paws."""
+        """Pick the closest visible window whose top edge fits under Tufan's claws."""
         foot_y = pet_y + pet_h - foot_padding
         center_x = pet_x + pet_w * 0.5
         best: WindowTop | None = None
@@ -130,7 +130,7 @@ class WindowWalker:
             self._target_hwnd = None
             return WalkStep(pet_x, pet_y, active=False, event="lost_window")
 
-        # Keep Tufan's paws snapped onto the ledge; fall if it jumped vertically too far.
+        # Keep Tufan's claws snapped onto the ledge; fall if it jumped vertically too far.
         target_y = ledge.top - pet_h + foot_padding
         if abs(target_y - pet_y) > 95.0:
             self._target_hwnd = None

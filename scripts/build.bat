@@ -79,6 +79,7 @@ echo [3/4] Building portable dist\Tufan\Tufan.exe (~1 minute)...
     --exclude-module PySide6.QtQml ^
     --exclude-module PySide6.Qt3DCore ^
     --exclude-module PySide6.QtMultimedia ^
+    --exclude-module cv2 ^
     main.py
 if errorlevel 1 (
     echo [Tufan] PyInstaller build failed.

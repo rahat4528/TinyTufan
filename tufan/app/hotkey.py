@@ -53,15 +53,17 @@ def parse_hotkey(spec: str) -> tuple[int, int] | None:
 
 
 class GlobalHotkeyManager(QAbstractNativeEventFilter):
-    """Registers a single global shortcut via RegisterHotKey (never installs a hook)."""
+    """Registers global shortcuts via RegisterHotKey (never installs a hook)."""
 
     HOTKEY_ID = 0x4F21
+    REELS_HOTKEY_ID = 0x4F22
 
     def __init__(self, on_triggered, parent: QObject | None = None) -> None:
         super().__init__()
         self._on_triggered = on_triggered
         self._registered = False
         self._current_spec = ""
+        self._secondary: dict[int, tuple[str, object]] = {}
 
     @property
     def is_registered(self) -> bool:
@@ -71,9 +73,7 @@ class GlobalHotkeyManager(QAbstractNativeEventFilter):
     def current_spec(self) -> str:
         return self._current_spec
 
-    def register(self, spec: str) -> tuple[bool, str]:
-        """Unregister any old hotkey and register ``spec`` via Windows RegisterHotKey."""
-        self.unregister()
+    def _register_id(self, hotkey_id: int, spec: str) -> tuple[bool, str]:
         clean = spec.strip()
         if not clean:
             return False, "Shortcut disabled."
@@ -86,33 +86,77 @@ class GlobalHotkeyManager(QAbstractNativeEventFilter):
         ok = bool(
             ctypes.windll.user32.RegisterHotKey(
                 None,
-                self.HOTKEY_ID,
+                hotkey_id,
                 mods | MOD_NOREPEAT,
                 vk,
             )
         )
         if not ok:
             return False, f"Shortcut '{clean}' is already in use by another app."
-        self._registered = True
-        self._current_spec = clean
         return True, f"Registered {clean}"
 
-    def unregister(self) -> None:
-        if self._registered and sys.platform == "win32":
+    def _unregister_id(self, hotkey_id: int) -> None:
+        if sys.platform == "win32":
             try:
-                ctypes.windll.user32.UnregisterHotKey(None, self.HOTKEY_ID)
+                ctypes.windll.user32.UnregisterHotKey(None, hotkey_id)
             except Exception:
                 pass
+
+    def register(self, spec: str) -> tuple[bool, str]:
+        """Unregister the main hotkey and register ``spec`` via Windows RegisterHotKey."""
+        if self._registered:
+            self._unregister_id(self.HOTKEY_ID)
         self._registered = False
         self._current_spec = ""
+        ok, msg = self._register_id(self.HOTKEY_ID, spec)
+        if ok:
+            self._registered = True
+            self._current_spec = spec.strip()
+        return ok, msg
+
+    def register_secondary(self, spec: str, callback, hotkey_id: int = REELS_HOTKEY_ID) -> tuple[bool, str]:
+        """Register an optional secondary global shortcut (e.g. +1 Instagram Reel)."""
+        self.unregister_secondary(hotkey_id)
+        ok, msg = self._register_id(hotkey_id, spec)
+        if ok:
+            self._secondary[hotkey_id] = (spec.strip(), callback)
+        return ok, msg
+
+    def unregister_primary(self) -> None:
+        """Unregister only the main show/hide shortcut, leaving secondary shortcuts intact."""
+        if self._registered:
+            self._unregister_id(self.HOTKEY_ID)
+        self._registered = False
+        self._current_spec = ""
+
+    def unregister_secondary(self, hotkey_id: int = REELS_HOTKEY_ID) -> None:
+        if hotkey_id in self._secondary:
+            self._unregister_id(hotkey_id)
+            self._secondary.pop(hotkey_id, None)
+
+    def unregister(self) -> None:
+        if self._registered:
+            self._unregister_id(self.HOTKEY_ID)
+        self._registered = False
+        self._current_spec = ""
+        for hid in list(self._secondary.keys()):
+            self.unregister_secondary(hid)
 
     def nativeEventFilter(self, event_type, message):  # noqa: N802 (Qt override)
         if sys.platform == "win32" and event_type in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
             try:
                 msg = ctypes.wintypes.MSG.from_address(int(message))
-                if msg.message == WM_HOTKEY and int(msg.wParam) == self.HOTKEY_ID:
-                    self._on_triggered()
-                    return True, 0
+                if msg.message == WM_HOTKEY:
+                    wid = int(msg.wParam)
+                    if wid == self.HOTKEY_ID:
+                        self._on_triggered()
+                        return True, 0
+                    entry = self._secondary.get(wid)
+                    if entry is not None:
+                        cb = entry[1]
+                        if callable(cb):
+                            cb()
+                        return True, 0
             except Exception:
                 pass
         return False, 0

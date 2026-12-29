@@ -42,6 +42,7 @@ def build_backup_payload(storage: Storage, now: datetime | None = None) -> dict[
         "todos": [asdict(t) for t in storage.list_todos(include_completed=True)],
         "deadlines": [asdict(d) for d in storage.list_deadlines(include_completed=True)],
         "focus_sessions": [asdict(f) for f in storage.list_focus_sessions()],
+        "reels_daily": storage.list_all_reels_daily(),
     }
 
 
@@ -79,6 +80,10 @@ def validate_backup(raw: object) -> dict[str, Any]:
     if not isinstance(deadlines, list):
         raise BackupError("Backup 'deadlines' section must be a list.")
 
+    reels_daily = raw.get("reels_daily", [])
+    if not isinstance(reels_daily, list):
+        raise BackupError("Backup 'reels_daily' section must be a list.")
+
     for r in raw["reminders"]:
         if not isinstance(r, dict) or not str(r.get("text", "")).strip() or not str(r.get("due_at", "")).strip():
             raise BackupError("Backup contains an invalid reminder entry.")
@@ -91,6 +96,9 @@ def validate_backup(raw: object) -> dict[str, Any]:
     for f in raw["focus_sessions"]:
         if not isinstance(f, dict) or not isinstance(f.get("minutes"), (int, float)):
             raise BackupError("Backup contains an invalid focus session entry.")
+    for rd in reels_daily:
+        if not isinstance(rd, dict) or not str(rd.get("day", "")).strip() or not isinstance(rd.get("count"), int):
+            raise BackupError("Backup contains an invalid Reels daily entry.")
 
     return raw
 
@@ -132,5 +140,6 @@ def restore_backup(
         todos=data["todos"],
         deadlines=data.get("deadlines", []),
         focus_sessions=data["focus_sessions"],
+        reels_daily=data["reels_daily"] if "reels_daily" in data else None,
     )
     return safety_path

@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from tufan.features.ai_chat import SUPPORTED_MODELS
+from tufan.monitors.eye_tracker import is_opencv_available
 from tufan.storage.backup import BackupError, export_backup, restore_backup
 from tufan.storage.database import WEEKDAY_NAMES, AppSettings, Storage, parse_weekly_days
 from tufan.ui.speech_bubble import choose_bilingual_font
@@ -165,6 +166,17 @@ class SettingsWindow(QDialog):
         self._eid_date.setPlaceholderText("YYYY-MM-DD (optional)")
         form.addRow("Eid date:", self._eid_date)
 
+        self._briefing_mode = QComboBox(tab)
+        self._briefing_mode.addItem("Off (default)", "off")
+        self._briefing_mode.addItem("One-time next startup", "once")
+        self._briefing_mode.addItem("Every sign-in / launch", "always")
+        form.addRow("Startup briefing:", self._briefing_mode)
+
+        self._briefing_toast = QCheckBox(
+            "Also show Windows toast notification for startup briefing", tab
+        )
+        form.addRow(self._briefing_toast)
+
         guide_btn = QPushButton("View Quick Guide", tab)
         guide_btn.setStyleSheet(secondary_button_style(self._settings.dark_mode))
         guide_btn.clicked.connect(self.guide_requested.emit)
@@ -190,14 +202,14 @@ class SettingsWindow(QDialog):
         alarm_n = len(mgr.list_clips("alarm"))
 
         byo_note = (
-            " (<b>bring-your-own</b>; no WAV files shipped by default)"
+            " (folder currently empty — add real WAV files or restore the bundled starter clips)"
             if (crow_n + cluck_n + alarm_n) == 0
             else ""
         )
         status_msg = (
             f"<b>Real Rooster WAVs found:</b> {crow_n} crow, {cluck_n} cluck, {alarm_n} alarm{byo_note}.<br>"
             "No synthetic, AI, or cartoon sounds are ever used. "
-            "Drop your own <code>crow_1..5.wav</code>, <code>cluck_1..2.wav</code>, and <code>alarm_1..2.wav</code> "
+            "Replace or add your own <code>crow_1..5.wav</code>, <code>cluck_1..2.wav</code>, and <code>alarm_1..2.wav</code> "
             f"into:<br><code>{sounds_dir}</code>"
         )
         status_lbl = QLabel(status_msg, tab)
@@ -338,6 +350,41 @@ class SettingsWindow(QDialog):
         self._hotkey_combo.setMaximumWidth(120)
         self._hotkey_combo.setPlaceholderText("Ctrl+Alt+T")
         form.addRow(self._hotkey_enabled, self._hotkey_combo)
+
+        self._study_silence_health = QCheckBox(
+            "Silence water/eye/posture and stare alerts during Study Mode", tab
+        )
+        form.addRow(self._study_silence_health)
+
+        self._reels_enabled = QCheckBox("Daily Instagram Reels counter (manual + hotkey)", tab)
+        self._reels_limit = QSpinBox(tab)
+        self._reels_limit.setRange(0, 500)
+        self._reels_limit.setSpecialValueText("No limit")
+        form.addRow(self._reels_enabled, self._reels_limit)
+
+        self._reels_hotkey_enabled = QCheckBox("Quick +1 Reel shortcut:", tab)
+        self._reels_hotkey_combo = QLineEdit(tab)
+        self._reels_hotkey_combo.setMaximumWidth(120)
+        self._reels_hotkey_combo.setPlaceholderText("Ctrl+Alt+R")
+        form.addRow(self._reels_hotkey_enabled, self._reels_hotkey_combo)
+
+        self._eye_tracking_enabled = QCheckBox(
+            "Local webcam eye/stare alert (opt-in, off by default)", tab
+        )
+        self._eye_stare_sec = QSpinBox(tab)
+        self._eye_stare_sec.setRange(15, 600)
+        self._eye_stare_sec.setSuffix(" s")
+        form.addRow(self._eye_tracking_enabled, self._eye_stare_sec)
+
+        cv_ready = is_opencv_available()
+        eye_status_text = (
+            "Webcam add-on: opencv-python detected. Processing stays 100% local (no images saved or uploaded)."
+            if cv_ready
+            else "Optional add-on not installed — run: pip install opencv-python (keeps portable ZIP small). No images are ever saved or uploaded."
+        )
+        self._eye_tracking_note = QLabel(eye_status_text, tab)
+        self._eye_tracking_note.setWordWrap(True)
+        form.addRow(self._eye_tracking_note)
         return tab
 
     def _build_reminders_tab(self) -> QWidget:
@@ -460,6 +507,8 @@ class SettingsWindow(QDialog):
         self._reduced_motion.setChecked(s.reduced_motion)
         self._festivals.setChecked(s.festivals_enabled)
         self._eid_date.setText(s.eid_date)
+        self._briefing_mode.setCurrentIndex(max(0, self._briefing_mode.findData(s.startup_briefing_mode)))
+        self._briefing_toast.setChecked(s.startup_briefing_toast)
         self._start_with_win.setChecked(s.start_with_windows)
 
         self._voice_muted.setChecked(s.voice_muted)
@@ -496,6 +545,13 @@ class SettingsWindow(QDialog):
         self._summary_time.setText(s.daily_summary_time)
         self._hotkey_enabled.setChecked(s.hotkey_enabled)
         self._hotkey_combo.setText(s.hotkey_combo)
+        self._study_silence_health.setChecked(s.study_silence_health_breaks)
+        self._reels_enabled.setChecked(s.reels_counter_enabled)
+        self._reels_limit.setValue(max(0, min(500, s.reels_daily_limit)))
+        self._reels_hotkey_enabled.setChecked(s.reels_hotkey_enabled)
+        self._reels_hotkey_combo.setText(s.reels_hotkey_combo)
+        self._eye_tracking_enabled.setChecked(s.eye_tracking_enabled)
+        self._eye_stare_sec.setValue(max(15, min(600, s.eye_stare_seconds)))
 
         self._click_through.setChecked(s.click_through)
         self._window_walking.setChecked(s.window_walking_enabled)
@@ -519,6 +575,8 @@ class SettingsWindow(QDialog):
             reduced_motion=self._reduced_motion.isChecked(),
             festivals_enabled=self._festivals.isChecked(),
             eid_date=self._eid_date.text().strip(),
+            startup_briefing_mode=str(self._briefing_mode.currentData() or "off"),
+            startup_briefing_toast=self._briefing_toast.isChecked(),
             start_with_windows=self._start_with_win.isChecked(),
             voice_muted=self._voice_muted.isChecked(),
             voice_volume=self._volume_slider.value(),
@@ -553,6 +611,13 @@ class SettingsWindow(QDialog):
             daily_summary_time=self._summary_time.text().strip() or "20:00",
             hotkey_enabled=self._hotkey_enabled.isChecked(),
             hotkey_combo=self._hotkey_combo.text().strip() or "Ctrl+Alt+T",
+            study_silence_health_breaks=self._study_silence_health.isChecked(),
+            reels_counter_enabled=self._reels_enabled.isChecked(),
+            reels_daily_limit=self._reels_limit.value(),
+            reels_hotkey_enabled=self._reels_hotkey_enabled.isChecked(),
+            reels_hotkey_combo=self._reels_hotkey_combo.text().strip() or "Ctrl+Alt+R",
+            eye_tracking_enabled=self._eye_tracking_enabled.isChecked(),
+            eye_stare_seconds=self._eye_stare_sec.value(),
             click_through=self._click_through.isChecked(),
             window_walking_enabled=self._window_walking.isChecked(),
             edge_climb_enabled=self._edge_climb.isChecked(),

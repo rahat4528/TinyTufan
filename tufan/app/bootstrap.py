@@ -20,9 +20,21 @@ from tufan.app.updater import UpdateCheckError, UpdateInfo, check_for_update
 from tufan.features.daily_summary import build_daily_summary, is_summary_due
 from tufan.features.deadlines import check_deadline_nudges
 from tufan.features.dnd import is_dnd_active
+from tufan.features.reels import (
+    build_reels_limit_line,
+    build_reels_status_line,
+    increment_and_check_limit,
+)
 from tufan.features.scheduler import FeatureScheduler
+from tufan.features.startup_briefing import (
+    build_startup_briefing,
+    consume_startup_briefing_mode,
+    format_briefing_toast,
+    send_windows_toast,
+)
 from tufan.features.study_mode import StudyModeController, WindowCandidate
 from tufan.games.logic import CatchMeGame, dodge_position
+from tufan.monitors.eye_tracker import WebcamEyeTracker
 from tufan.monitors.system import read_active_process_name, read_battery_status
 from tufan.monitors.window_tops import WindowWalker, list_visible_window_tops
 from tufan.pet.dialogue import (
@@ -59,9 +71,11 @@ from tufan.ui.first_run_dialog import FirstRunDialog
 from tufan.ui.friend_pet import FriendPetWindow
 from tufan.ui.game_panels import CatchMeDialog, GuessNumberDialog, RpsDialog
 from tufan.ui.pet_window import ROOSTER_SKIN_ID, PetWindow, collect_screen_rects
+from tufan.ui.reels_dialog import ReelsDialog
 from tufan.ui.settings_window import SettingsWindow
 from tufan.ui.snooze_dialog import SnoozeDialog
 from tufan.ui.speech_bubble import SpeechBubble
+from tufan.ui.startup_briefing_dialog import StartupBriefingDialog
 from tufan.ui.stats_dialog import StatsDialog
 from tufan.ui.study_mode_ui import (
     StudyBarWindow,
@@ -97,6 +111,7 @@ class _NoticeBridge(QObject):
     voice_notice = Signal(str, str)
     crash_notice = Signal(str, str)
     update_result = Signal(object, str, bool)  # (UpdateInfo | None, error_msg, manual)
+    stare_alert = Signal(float)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -174,6 +189,10 @@ def main(argv: list[str] | None = None) -> int:
     app.installNativeEventFilter(hotkey_mgr)
     if settings.hotkey_enabled and settings.hotkey_combo.strip():
         hotkey_mgr.register(settings.hotkey_combo)
+    eye_tracker = WebcamEyeTracker(
+        threshold_seconds=float(settings.eye_stare_seconds),
+        on_stare_alert=lambda secs: notice_bridge.stare_alert.emit(secs),
+    )
     if scheduler.restore_focus_state(settings.focus_phase_saved, settings.focus_end_iso):
         window.set_focus_active(scheduler.focus_phase == "focus")
         tray.set_focus_active(True)
@@ -486,6 +505,74 @@ def main(argv: list[str] | None = None) -> int:
         open_dialogs["stats"] = dlg
         bring_dialog_to_front(dlg)
 
+    def open_reels() -> None:
+        if study_ctrl.active:
+            return
+        hint = settings.reels_hotkey_combo if settings.reels_hotkey_enabled else ""
+        if _raise_if_open("reels"):
+            dlg = open_dialogs["reels"]
+            if isinstance(dlg, ReelsDialog):
+                dlg.set_daily_limit(settings.reels_daily_limit)
+            return
+        dlg = ReelsDialog(
+            storage,
+            daily_limit=settings.reels_daily_limit,
+            hotkey_hint=hint,
+            parent=window,
+            dark_mode=settings.dark_mode,
+        )
+        open_dialogs["reels"] = dlg
+        bring_dialog_to_front(dlg)
+
+    def on_reels_increment() -> None:
+        if study_ctrl.active or not settings.reels_counter_enabled:
+            return
+        count, hit_limit = increment_and_check_limit(storage, settings)
+        reels_dlg = open_dialogs.get("reels")
+        if isinstance(reels_dlg, ReelsDialog) and reels_dlg.isVisible():
+            reels_dlg.refresh()
+        if hit_limit:
+            say(build_reels_limit_line(count, settings.reels_daily_limit), duration_ms=7000, rooster_sound="cluck")
+        else:
+            say(build_reels_status_line(count, settings.reels_daily_limit), duration_ms=4000)
+
+    def sync_reels_hotkey(notify_on_fail: bool = False) -> None:
+        if settings.reels_counter_enabled and settings.reels_hotkey_enabled and settings.reels_hotkey_combo.strip():
+            ok, msg = hotkey_mgr.register_secondary(settings.reels_hotkey_combo, on_reels_increment)
+            if not ok and notify_on_fail:
+                QMessageBox.information(window, "Reels Shortcut Notice", msg)
+        else:
+            hotkey_mgr.unregister_secondary()
+
+    def sync_eye_tracker(notify_on_fail: bool = False) -> None:
+        eye_tracker.set_threshold(float(settings.eye_stare_seconds))
+        if settings.eye_tracking_enabled:
+            ok, msg = eye_tracker.start()
+            if not ok and notify_on_fail:
+                QMessageBox.information(window, "Eye-Tracking Notice", msg)
+        else:
+            eye_tracker.stop()
+
+    def on_stare_alert(secs: float) -> None:
+        if not settings.eye_tracking_enabled or dnd_now():
+            return
+        if study_ctrl.active and settings.study_silence_health_breaks:
+            return
+        mins = max(1, int(round(secs / 60.0))) if secs >= 90 else 0
+        span_en = f"{mins} min" if mins else f"{int(round(secs))}s"
+        span_bn = f"{mins} মিনিট" if mins else f"{int(round(secs))} সেকেন্ড"
+        say(
+            BilingualLine(
+                f"You've been staring at the screen for {span_en}. Look 20 ft away for 20 seconds!",
+                f"তুমি টানা {span_bn} স্ক্রিনের দিকে তাকিয়ে আছো। ২০ সেকেন্ড দূরে তাকাও!",
+            ),
+            duration_ms=7000,
+        )
+
+    notice_bridge.stare_alert.connect(on_stare_alert)
+    sync_reels_hotkey(notify_on_fail=False)
+    sync_eye_tracker(notify_on_fail=False)
+
     def show_daily_summary(manual: bool = False) -> None:
         if study_ctrl.active:
             return
@@ -728,7 +815,12 @@ def main(argv: list[str] | None = None) -> int:
                 if not ok:
                     QMessageBox.information(window, "Shortcut Notice", msg)
             else:
-                hotkey_mgr.unregister()
+                hotkey_mgr.unregister_primary()
+            sync_reels_hotkey(notify_on_fail=True)
+            sync_eye_tracker(notify_on_fail=True)
+            reels_dlg = open_dialogs.get("reels")
+            if isinstance(reels_dlg, ReelsDialog) and reels_dlg.isVisible():
+                reels_dlg.set_daily_limit(updated.reels_daily_limit)
             window.set_skin(updated.skin)
             friend.set_primary_skin(updated.skin)
             friend.set_primary_scale(updated.pet_scale)
@@ -783,6 +875,11 @@ def main(argv: list[str] | None = None) -> int:
             dl_dlg = open_dialogs.get("deadlines")
             if isinstance(dl_dlg, DeadlinesDialog) and dl_dlg.isVisible():
                 dl_dlg.refresh()
+            reels_dlg = open_dialogs.get("reels")
+            if isinstance(reels_dlg, ReelsDialog) and reels_dlg.isVisible():
+                reels_dlg.set_daily_limit(settings.reels_daily_limit)
+            sync_reels_hotkey(notify_on_fail=False)
+            sync_eye_tracker(notify_on_fail=False)
 
         dlg.settings_saved.connect(on_saved)
         dlg.backup_restored.connect(on_restored)
@@ -1135,10 +1232,16 @@ def main(argv: list[str] | None = None) -> int:
                 tray.set_focus_active(False)
                 say(BilingualLine("Break is over! Ready for another round?", "বিরতি শেষ! আবার শুরু করবে নাকি?"))
             elif ev.kind == "water":
+                if study_ctrl.active and settings.study_silence_health_breaks:
+                    continue
                 say(pick_line(WATER_LINES, rng))
             elif ev.kind == "eye_break":
+                if study_ctrl.active and settings.study_silence_health_breaks:
+                    continue
                 say(pick_line(EYE_BREAK_LINES, rng))
             elif ev.kind == "posture_break":
+                if study_ctrl.active and settings.study_silence_health_breaks:
+                    continue
                 say(pick_line(POSTURE_BREAK_LINES, rng))
             elif ev.kind == "todo_nudge":
                 if study_ctrl.active:
@@ -1228,6 +1331,8 @@ def main(argv: list[str] | None = None) -> int:
     window.reminders_requested.connect(lambda: open_settings(reminders_tab=True))
     window.todo_requested.connect(open_todo)
     window.stats_requested.connect(open_stats)
+    window.reels_requested.connect(open_reels)
+    window.reels_increment_requested.connect(on_reels_increment)
     window.deadlines_requested.connect(open_deadlines)
     window.daily_summary_requested.connect(lambda: show_daily_summary(manual=True))
     window.settings_requested.connect(lambda: open_settings(reminders_tab=False))
@@ -1263,6 +1368,7 @@ def main(argv: list[str] | None = None) -> int:
         monitor_timer.stop()
         catch_timer.stop()
         walk_timer.stop()
+        eye_tracker.stop()
         hotkey_mgr.unregister()
         app.removeNativeEventFilter(hotkey_mgr)
         settings.last_x = int(round(window.physics.x))
@@ -1330,6 +1436,27 @@ def main(argv: list[str] | None = None) -> int:
             storage.save_settings(settings)
             show_first_run_guide()
         else:
+            should_brief, reset_after = consume_startup_briefing_mode(settings)
+            if should_brief and not dnd_now():
+                bdata = build_startup_briefing(
+                    storage, settings, rng=rng, one_time=reset_after
+                )
+                if reset_after:
+                    settings.startup_briefing_mode = "off"
+                    storage.save_settings(settings)
+                if settings.startup_briefing_toast:
+                    title, msg = format_briefing_toast(bdata)
+                    threading.Thread(
+                        target=send_windows_toast, args=(title, msg), daemon=True
+                    ).start()
+                bdlg = StartupBriefingDialog(
+                    bdata, language=settings.language, dark_mode=settings.dark_mode, parent=window
+                )
+                bdlg.start_focus_requested.connect(toggle_focus)
+                bdlg.open_todo_requested.connect(open_todo)
+                open_dialogs["startup_briefing"] = bdlg
+                bring_dialog_to_front(bdlg)
+                return
             line, tag = pick_startup_greeting(
                 festivals_enabled=settings.festivals_enabled,
                 eid_date_iso=settings.eid_date,

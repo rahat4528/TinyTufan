@@ -110,7 +110,7 @@ class PetPhysics:
     DIZZY_DURATION = 2.2
     RECOVER_DURATION = 0.55
     BOUNCE_PAUSE = 0.14
-    FOOT_PADDING = 14.0          # bottom transparent margin below paws in half-scale canvas
+    FOOT_PADDING = 14.0          # bottom transparent margin below claws in half-scale canvas
 
     def __init__(
         self,
@@ -157,7 +157,7 @@ class PetPhysics:
         self.ensure_on_screen()
 
     def ensure_on_screen(self) -> None:
-        """Clamp position into an active monitor's available geometry (preserving paw ledge)."""
+        """Clamp position into an active monitor's available geometry (preserving claw ledge)."""
         center_x = self.x + self.width * 0.5
         center_y = self.y + self.height * 0.5
         screen = pick_screen_for_point(center_x, center_y, self._screens)
@@ -177,7 +177,7 @@ class PetPhysics:
         self.ensure_on_screen()
 
     def _floor_y(self, screen: ScreenRect) -> float:
-        # Let paws rest right on top of the taskbar edge.
+        # Let claws rest right on top of the taskbar edge.
         return max(screen.top, screen.bottom - self.height + self.foot_padding)
 
     def _active_screen(self) -> ScreenRect:

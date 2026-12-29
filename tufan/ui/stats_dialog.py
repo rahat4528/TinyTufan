@@ -33,10 +33,14 @@ class _BarChartWidget(QWidget):
         data: list[tuple[str, int]],
         parent: QWidget | None = None,
         dark_mode: bool = False,
+        unit: str = "m",
+        min_max: int = 30,
     ) -> None:
         super().__init__(parent)
         self._data = data
         self._dark_mode = dark_mode
+        self._unit = unit
+        self._min_max = max(1, int(min_max))
         self.setMinimumSize(360, 180)
 
     def set_data(self, data: list[tuple[str, int]]) -> None:
@@ -64,7 +68,7 @@ class _BarChartWidget(QWidget):
             p.end()
             return
 
-        max_val = max(30, max(v for _, v in self._data))
+        max_val = max(self._min_max, max(v for _, v in self._data))
         slot = chart_w / len(self._data)
         bar_w = max(14.0, slot * 0.56)
 
@@ -83,7 +87,7 @@ class _BarChartWidget(QWidget):
 
             p.setPen(fg)
             if mins > 0:
-                p.drawText(QRectF(x - 6, y - 18, bar_w + 12, 16), Qt.AlignmentFlag.AlignCenter, f"{mins}m")
+                p.drawText(QRectF(x - 6, y - 18, bar_w + 12, 16), Qt.AlignmentFlag.AlignCenter, f"{mins}{self._unit}")
             label = day_iso[5:]  # MM-DD
             p.drawText(QRectF(x - 10, pad_t + chart_h + 6, bar_w + 20, 18), Qt.AlignmentFlag.AlignCenter, label)
 
