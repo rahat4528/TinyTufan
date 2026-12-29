@@ -1,7 +1,7 @@
-# TinyTufan Blueprint
+# Tufan Blueprint
 
 ## 1. Role and Status
-Lead developer, UI/UX designer, and tester. Approved specification updated for **Tufan (`2.0.0-rc.1`)** before the `v2.0.0` production release.
+Lead developer, UI/UX designer, and tester. Approved specification updated for **Tufan (`1.2.0`)**.
 
 ## 2. Product
 A playful, polished Python desktop companion for Windows featuring a realistic animated **Bangladeshi Deshi Rooster (দেশি মোরগ)** with real rooster WAV sound support and bilingual English/Bangla text bubbles.
@@ -17,7 +17,7 @@ A playful, polished Python desktop companion for Windows featuring a realistic a
 
 ## 4. Audio and Language
 - Bilingual English and Bangla UI/bubbles (`lang`: `en`, `bn`, `both`).
-- Rooster mode uses **real bring-your-own WAV recordings** (`crow_1..5.wav`, `cluck_1..2.wav`, `alarm_1..2.wav` in `rooster-sounds/`) scaled by Settings volume with ≥20 s crow gap, never synthetic/AI rooster audio, with a one-time missing-files notice appended non-destructively.
+- Rooster mode ships 5 **Public Domain real starter WAV recordings** (`crow_1..2.wav`, `cluck_1..2.wav`, `alarm_1.wav` in `rooster-sounds/`, not confirmed as Bangladeshi Deshi breed; users can replace/add `crow_1..5.wav`, `cluck_1..2.wav`, `alarm_1..2.wav`), scaled by Settings volume with ≥20 s crow gap, never synthetic/AI rooster audio, with a one-time missing-files notice appended non-destructively.
 - Offline Windows SAPI and optional online Azure `bn-BD-PradeepNeural` remain cleanly gated and strictly validated against `KNOWN_AZURE_REGIONS` to prevent host injection.
 
 ## 5. Menu and Games
@@ -40,8 +40,8 @@ A playful, polished Python desktop companion for Windows featuring a realistic a
 - Optional companion rooster friend (`FriendPetWindow`), opt-in check-only updater, and opt-in Gemini AI Chat / Push-to-Talk (off by default).
 
 ## 8. Technology and Architecture
-Python **3.10–3.13** (64-bit), `PySide6-Essentials`, `psutil`, `pywin32`, SQLite in `%APPDATA%\TinyTufan`, `pytest`, `pytest-qt`, PyInstaller.
-Folders: `tinytufan/{app,pet,voice,games,features,monitors,ui,storage}`, `assets`, `rooster-sounds`, `tests`, `docs`.
+Python **3.10–3.13** (64-bit), `PySide6-Essentials`, `psutil`, `pywin32`, SQLite in `%APPDATA%\Tufan`, `pytest`, `pytest-qt`, PyInstaller.
+Folders: `tufan/{app,pet,voice,games,features,monitors,ui,storage}`, `assets`, `rooster-sounds`, `scripts`, `tests`, `docs`.
 
 ## 9. Privacy and Security
 No keylogging or screenshots; reads only active app process name (and window top geometry only when window-top walking is active). Exported backups exclude API keys and auto-save existing data first. Secrets use per-user Windows DPAPI (`dpapi:`) or explicitly warn and mark fallback values with `plain:`. Check `docs/LICENSES.md` for all asset and dependency attribution.

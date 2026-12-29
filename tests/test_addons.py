@@ -1,14 +1,14 @@
 """Tests for add-on items: damaged-settings repair, reset keeping data, tray reset, guide, reduced motion."""
 
-from tinytufan.pet.rooster_animation import RoosterAnimator
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.ui.first_run_dialog import FirstRunDialog
-from tinytufan.ui.pet_window import PetWindow
-from tinytufan.ui.tray import TrayController
+from tufan.pet.rooster_animation import RoosterAnimator
+from tufan.storage.database import AppSettings, Storage
+from tufan.ui.first_run_dialog import FirstRunDialog
+from tufan.ui.pet_window import PetWindow
+from tufan.ui.tray import TrayController
 
 
 def test_damaged_settings_repaired_without_losing_data(tmp_path) -> None:
-    storage = Storage(tmp_path / "tinytufan.db")
+    storage = Storage(tmp_path / "tufan.db")
     try:
         storage.add_reminder("Keep me", "2027-01-01T10:00:00")
         storage.add_todo("Keep this task")

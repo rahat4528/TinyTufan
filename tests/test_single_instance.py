@@ -4,11 +4,11 @@ import subprocess
 import sys
 import uuid
 
-from tinytufan.app.single_instance import SingleInstanceGuard
+from tufan.app.single_instance import SingleInstanceGuard
 
 
 def test_single_instance_blocks_second_process_and_signals_primary(qtbot) -> None:
-    name = f"TinyTufan.Test.{uuid.uuid4().hex}"
+    name = f"Tufan.Test.{uuid.uuid4().hex}"
     first = SingleInstanceGuard(server_name=name)
 
     try:
@@ -17,7 +17,7 @@ def test_single_instance_blocks_second_process_and_signals_primary(qtbot) -> Non
 
         script = (
             "from PySide6.QtCore import QCoreApplication; "
-            "from tinytufan.app.single_instance import SingleInstanceGuard; "
+            "from tufan.app.single_instance import SingleInstanceGuard; "
             "app = QCoreApplication([]); "
             f"g = SingleInstanceGuard(server_name={name!r}); "
             "assert g.acquire() is False"

@@ -11,13 +11,13 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 
-import tinytufan.app.bootstrap as bootstrap_mod
-from tinytufan.features.dnd import is_dnd_active
-from tinytufan.pet.dialogue import BilingualLine
-from tinytufan.storage.database import AppSettings
-from tinytufan.ui.pet_window import PetWindow
-from tinytufan.ui.settings_window import SettingsWindow
-from tinytufan.voice.animal_audio import RoosterSoundManager
+import tufan.app.bootstrap as bootstrap_mod
+from tufan.features.dnd import is_dnd_active
+from tufan.pet.dialogue import BilingualLine
+from tufan.storage.database import AppSettings
+from tufan.ui.pet_window import PetWindow
+from tufan.ui.settings_window import SettingsWindow
+from tufan.voice.animal_audio import RoosterSoundManager
 
 
 def _make_tone_wav(amplitude: int = 16000, samples_count: int = 800) -> bytes:
@@ -112,7 +112,7 @@ def test_missing_sound_notice_appends_without_clobbering_message(qtbot, tmp_path
 
 
 def test_ai_reply_respects_dnd_and_sound_tab_byo_label(qtbot, tmp_path: Path) -> None:
-    """AI replies go through say() / DND gate and Sound tab clearly notes bring-your-own WAVs."""
+    """AI replies go through say() / DND gate and Sound tab clearly describes real WAVs."""
     # Verify DND gate stops say()-style routing
     settings = AppSettings(dnd_enabled=True)
     called: list[str] = []
@@ -135,7 +135,7 @@ def test_ai_reply_respects_dnd_and_sound_tab_byo_label(qtbot, tmp_path: Path) ->
     assert "voice.speak" not in ai_block
 
     # Sound tab clearly informs user about BYO WAVs when folder is empty
-    from tinytufan.storage.database import Storage
+    from tufan.storage.database import Storage
 
     storage = Storage(tmp_path / "db.sqlite")
     try:

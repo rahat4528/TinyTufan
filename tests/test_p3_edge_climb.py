@@ -1,10 +1,10 @@
 """Tests for optional screen-edge climbing."""
 
-from tinytufan.pet.edge_climb import EdgeClimber
-from tinytufan.pet.physics import ScreenRect
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.ui.pet_window import PetWindow
-from tinytufan.ui.settings_window import SettingsWindow
+from tufan.pet.edge_climb import EdgeClimber
+from tufan.pet.physics import ScreenRect
+from tufan.storage.database import AppSettings, Storage
+from tufan.ui.pet_window import PetWindow
+from tufan.ui.settings_window import SettingsWindow
 
 
 def test_edge_climber_attaches_climbs_and_reverses_left_and_right() -> None:
@@ -44,7 +44,7 @@ def test_edge_climber_attaches_climbs_and_reverses_left_and_right() -> None:
 
 
 def test_edge_climb_menu_and_settings_toggle(qtbot, tmp_path) -> None:
-    storage = Storage(tmp_path / "tinytufan.db")
+    storage = Storage(tmp_path / "tufan.db")
     try:
         s = AppSettings(edge_climb_enabled=True)
         storage.save_settings(s)

@@ -2,14 +2,14 @@
 
 from datetime import date, datetime
 
-from tinytufan.pet.occasions import (
+from tufan.pet.occasions import (
     detect_festival,
     greeting_mood_hint,
     pick_startup_greeting,
     time_period,
 )
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.ui.settings_window import SettingsWindow
+from tufan.storage.database import AppSettings, Storage
+from tufan.ui.settings_window import SettingsWindow
 
 
 def test_time_of_day_periods_and_greetings() -> None:
@@ -46,7 +46,7 @@ def test_greeting_mood_hints() -> None:
 
 
 def test_settings_festival_persistence_and_five_clean_tabs(qtbot, tmp_path) -> None:
-    storage = Storage(tmp_path / "tinytufan.db")
+    storage = Storage(tmp_path / "tufan.db")
     try:
         settings = AppSettings(festivals_enabled=False, eid_date="2027-03-10")
         storage.save_settings(settings)

@@ -3,9 +3,9 @@
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from tinytufan.storage.database import Storage
-from tinytufan.ui.stats_dialog import StatsDialog
-from tinytufan.ui.todo_dialog import TodoDialog
+from tufan.storage.database import Storage
+from tufan.ui.stats_dialog import StatsDialog
+from tufan.ui.todo_dialog import TodoDialog
 
 
 def test_todos_and_focus_stats_storage(tmp_path: Path) -> None:

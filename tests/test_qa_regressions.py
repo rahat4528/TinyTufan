@@ -11,20 +11,20 @@ import pytest
 from PySide6.QtCore import QPointF, QRect, Qt
 from PySide6.QtGui import QGuiApplication, QMouseEvent
 
-from tinytufan.features.scheduler import FeatureScheduler
-from tinytufan.games.logic import GuessMyNumber, RockPaperScissors, RpsChoice
-from tinytufan.monitors.system import BatteryStatus
-from tinytufan.pet.moods import Mood
-from tinytufan.pet.physics import PetPhysics, ScreenRect
-from tinytufan.pet.states import PetState
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.ui.game_panels import CatchMeDialog, GuessNumberDialog, RpsDialog
-from tinytufan.ui.pet_window import PetWindow
-from tinytufan.ui.speech_bubble import SpeechBubble
-from tinytufan.voice.base import VoiceSettings, sanitize_bangla_text
-from tinytufan.voice.cache import AudioCache
-from tinytufan.voice.engine import AzureAuthError, VoiceEngine, synthesize_azure_bangla
-from tinytufan.games.logic import CatchMeGame
+from tufan.features.scheduler import FeatureScheduler
+from tufan.games.logic import GuessMyNumber, RockPaperScissors, RpsChoice
+from tufan.monitors.system import BatteryStatus
+from tufan.pet.moods import Mood
+from tufan.pet.physics import PetPhysics, ScreenRect
+from tufan.pet.states import PetState
+from tufan.storage.database import AppSettings, Storage
+from tufan.ui.game_panels import CatchMeDialog, GuessNumberDialog, RpsDialog
+from tufan.ui.pet_window import PetWindow
+from tufan.ui.speech_bubble import SpeechBubble
+from tufan.voice.base import VoiceSettings, sanitize_bangla_text
+from tufan.voice.cache import AudioCache
+from tufan.voice.engine import AzureAuthError, VoiceEngine, synthesize_azure_bangla
+from tufan.games.logic import CatchMeGame
 
 
 def _mouse_event(ev_type, pos: QPointF, buttons=Qt.MouseButton.LeftButton) -> QMouseEvent:
@@ -85,7 +85,7 @@ def test_rapid_clicks_and_drags_stay_on_screen(qtbot) -> None:
 
 
 def test_corrupted_sqlite_database_recovers_cleanly(tmp_path: Path) -> None:
-    db_path = tmp_path / "tinytufan.db"
+    db_path = tmp_path / "tufan.db"
     db_path.write_bytes(b"NOT A VALID SQLITE DATABASE AT ALL!!!")
 
     store = Storage(db_path)

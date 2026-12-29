@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tinytufan.features.scheduler import FeatureScheduler
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.ui.stats_dialog import StatsDialog
-from tinytufan.ui.todo_dialog import TodoDialog
+from tufan.features.scheduler import FeatureScheduler
+from tufan.storage.database import AppSettings, Storage
+from tufan.ui.stats_dialog import StatsDialog
+from tufan.ui.todo_dialog import TodoDialog
 
 
 def test_todo_dialog_counts_and_clear_done(qtbot, tmp_path: Path) -> None:

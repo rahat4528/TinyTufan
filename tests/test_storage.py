@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from tinytufan.pet.dialogue import (
+from tufan.pet.dialogue import (
     is_apology_text,
     pick_app_comment,
     select_display_text,
 )
-from tinytufan.storage.database import AppSettings, Storage
+from tufan.storage.database import AppSettings, Storage
 
 
 def test_settings_roundtrip_and_defaults(tmp_path: Path) -> None:

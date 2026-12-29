@@ -8,19 +8,19 @@ import pytest
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QCloseEvent, QKeyEvent, QMouseEvent
 
-from tinytufan.features.study_mode import (
+from tufan.features.study_mode import (
     StudyModeController,
     WindowCandidate,
     build_launch_command,
     describe_preferred_reader,
     validate_pdf_file,
 )
-from tinytufan.pet.moods import Mood
-from tinytufan.pet.states import PetState
-from tinytufan.storage.database import AppSettings, Storage
-from tinytufan.ui.pet_window import PetWindow
-from tinytufan.ui.study_mode_ui import StudyBarWindow, StudyLauncherDialog, format_elapsed
-from tinytufan.ui.tray import TrayController
+from tufan.pet.moods import Mood
+from tufan.pet.states import PetState
+from tufan.storage.database import AppSettings, Storage
+from tufan.ui.pet_window import PetWindow
+from tufan.ui.study_mode_ui import StudyBarWindow, StudyLauncherDialog, format_elapsed
+from tufan.ui.tray import TrayController
 
 
 class FakeWindowBackend:
@@ -184,11 +184,59 @@ def test_study_controller_refocus_blocks_browsers_and_reopens_closed_pdf(tmp_pat
     now[0] += 25 * 60.0
     assert ctrl.poll_target_reached() is True
     assert ctrl.poll_target_reached() is False
-    ctrl.extend_target_minutes(15)
+    assert ctrl.can_extend_target() is True
+    assert ctrl.extend_target_minutes(15) is True
     assert ctrl.remaining_seconds() == pytest.approx(15 * 60.0, abs=1.0)
     mins = ctrl.stop()
     assert mins == 27
     assert ctrl.active is False
+
+
+def test_study_controller_does_not_reprompt_when_extending_at_cap(qtbot, tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    from PySide6.QtWidgets import QMessageBox
+
+    from tufan.ui.study_mode_ui import prompt_study_target_reached
+
+    pdf = tmp_path / "cap.pdf"
+    pdf.write_bytes(b"%PDF-1.4\n")
+    now = [0.0]
+    backend = FakeWindowBackend()
+    backend.valid_hwnds.add(1000)
+    backend.pid_to_hwnd[100] = 1000
+
+    ctrl = StudyModeController(
+        backend=backend,
+        clock=lambda: now[0],
+        launcher=lambda _p, _r: (100, "sumatrapdf.exe", False),
+        own_pid=999,
+    )
+    ctrl.start_with_file(pdf, duration_minutes=StudyModeController.MAX_DURATION_MINUTES)
+    now[0] += StudyModeController.MAX_DURATION_MINUTES * 60.0
+
+    assert ctrl.poll_target_reached() is True
+    assert ctrl.can_extend_target() is False
+    assert ctrl.extend_target_minutes(15) is False
+    # Must NOT re-arm poll_target_reached() at the 240-min cap
+    assert ctrl.poll_target_reached() is False
+    assert ctrl.remaining_seconds() == 0.0
+
+    # Prompt omits '+15 min' button when can_extend=False
+    added_buttons: list[str] = []
+    orig_add = QMessageBox.addButton
+
+    def spy_add(self, *args, **kwargs):
+        if args and isinstance(args[0], str):
+            added_buttons.append(args[0])
+        return orig_add(self, *args, **kwargs)
+
+    with patch.object(QMessageBox, "addButton", spy_add), patch.object(QMessageBox, "exec", return_value=0):
+        choice = prompt_study_target_reached(None, 240, can_extend=False)
+    assert "+15 min" not in added_buttons
+    assert "Take a Break / Exit" in added_buttons
+    assert "Keep Studying (no limit)" in added_buttons
+    assert choice == "continue"
 
 
 def test_study_controller_caps_reopen_loop_on_failing_reader(tmp_path: Path) -> None:

@@ -7,32 +7,40 @@ on:
     branches: [main]
 
 jobs:
-  test-windows:
+  test-and-build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: |
+          architecture: "x64"
+      - name: Install dependencies
+        run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
       - name: Run pytest (includes headless boot smoke test)
         env:
           QT_QPA_PLATFORM: offscreen
         run: pytest -v
-      - name: Build portable Windows app
+      - name: Build Tufan.exe and Tufan-portable.zip
         shell: cmd
-        run: build.bat
+        run: scripts\build.bat
+      - name: Upload portable ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tufan-portable-windows
+          path: dist/Tufan-portable.zip
 
-  test-linux:
+  test-linux-smoke:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: |
+      - name: Install system libs and Python deps
+        run: |
           sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon0 libgl1
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest==9.2.0 pytest-qt==4.5.0

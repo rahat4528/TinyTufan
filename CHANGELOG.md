@@ -1,12 +1,21 @@
 # Changelog
 
-All notable changes to TinyTufan are documented here.
+All notable changes to Tufan are documented here.
 
-## [2.0.0-rc.1] - 2026-12-29
+## [1.2.0] - 2026-12-29
+
+*(Published after `v1.1.0`; earlier release history below retains legacy names.)*
 
 ### Added
+- **Daily Instagram Reels Counter (manual + optional hotkey):** SQLite `reels_daily` table with midnight rollover, `+1`/`-1`/reset dialog & 7-day chart (`ReelsDialog`), `Productivity → +1 Instagram Reel / Reels Counter...`, optional `Ctrl+Alt+R` `RegisterHotKey`, once-per-day limit nudge, and backup/restore support (zero scraping, zero telemetry).
+- **Optional Local Eye-Tracking / Screen-Stare Alert:** Off-by-default background detector (`tufan/monitors/eye_tracker.py`) using lazy-imported `opencv-python` (excluded from default `Tufan.exe` so `Tufan-portable.zip` stays small), in-memory grayscale processing only (zero frames saved/uploaded), configurable continuous-stare threshold (`15–600 s`), brief look-away grace, cooldown, and graceful notice if `opencv-python` or a webcam is unavailable.
+- **Cortana-Inspired Startup Briefing:** Optional local startup card (`Off` default / `One-time next startup` / `Every sign-in`) showing greeting, today/overdue reminders, open to-dos, upcoming deadlines, quick Focus/To-Do buttons, and optional Windows toast via env-var-isolated PowerShell WinRT call (no deprecated Cortana APIs, never disables global Windows notifications).
+- **Study Mode Health-Break Silence Toggle:** Added `Silence water/eye/posture and stare alerts during Study Mode` in Settings (`study_silence_health_breaks`, default `False`).
+- **`Test sound` button** in **Settings → Sound** honoring live Volume, Mute, and Do Not Disturb.
+- **One Name (`Tufan`) & Safe Migration:** Renamed package `tinytufan` → `tufan`, app/exe/ZIP `TinyTufan.exe` → `Tufan.exe` / `Tufan-portable.zip`, icon `assets/tufan.ico`, shortcuts `Tufan.lnk`, and data folder `%APPDATA%\TinyTufan\` → `%APPDATA%\Tufan\`. Added copy-only legacy migration (`tufan/storage/migration.py`), legacy `HKCU\...\Run\TinyTufan` autostart migration, and backward-compatible `tinytufan-backup` restore.
+- **Simplified Install & Scripts:** Moved `build.bat`, `install.bat`, and `uninstall.bat` into `scripts/` (creating `dist\Tufan-portable.zip` automatically), kept `run.bat` at root, updated `docs/ci.yml.example` to build/upload `Tufan-portable.zip`, and placed both simple install methods at the top of `README.md`.
 - **Dedicated Study Mode (External PDF Reader Guard):** Separate launcher (`Start Study Mode...` in pet right-click & tray menus) that opens a validated `.pdf` (`%PDF-` header check) in an installed standalone PDF reader (`SumatraPDF`, `Acrobat`, `Foxit`, `PDF-XChange`) or an isolated tabless `--app` browser window, or attaches to an open standalone PDF window (blocking regular multi-tab browsers). Adds optional study duration (`No limit`, `25 min`, `50 min`, or `Custom 1–240 min`) with countdown and target-reached prompt (`Take a Break / Exit`, `+15 min`, or `Keep Studying`). Keeps the PDF focused, caps auto-reopens (`3` in `60 s`) before prompting to re-attach, locks Tufan dragging/games/chat/menus/hotkeys, shows an unclosable floating Study Bar with **Exit Study Mode** (Yes/No confirmation; records whole minutes to Focus Statistics), holds modal reminders until exit, and keeps Tufan perched in `FOCUSED` mood with water/eye/posture break bubbles (active by choice unless DND is on). Note: not an embedded PDF reader.
-- **Custom Icon, Half Size & Unified Name:** Added multi-size `assets/tinytufan.ico` (`--icon` + shortcut `IconLocation`), reduced default pet size by half (`93 × 124 px`, `FOOT_PADDING=14`), and unified user-facing app/pet/shortcut names to **`Tufan`** (keeping internal `%APPDATA%\TinyTufan` data path unchanged).
+- **Custom Icon, Half Size & Unified Name:** Added multi-size `assets/tufan.ico` (`--icon` + shortcut `IconLocation`), reduced default pet size by half (`93 × 124 px`, `FOOT_PADDING=14`), and unified user-facing app/pet/shortcut names to **`Tufan`**.
 - **Starter Real Rooster Sounds:** Bundled 5 Public Domain real chicken/rooster field recordings (`crow_1..2.wav`, `cluck_1..2.wav`, `alarm_1.wav`, trimmed and peak-normalized) in `rooster-sounds/`, copied by `build.bat`/`install.bat`, stopped prior async clip before rewriting scaled temp WAV, and allowed manual **`Crow now!`** to bypass the 20 s automatic cooldown.
 
 ### Fixed & Changed (QA Audit Remediation)

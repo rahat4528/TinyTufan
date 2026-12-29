@@ -14,14 +14,14 @@ def _report_fatal_startup_error(exc: BaseException) -> None:
     log_path: Path | None = None
     try:
         appdata = os.environ.get("APPDATA")
-        base = Path(appdata) / "TinyTufan" if appdata else Path.home() / ".tinytufan"
+        base = Path(appdata) / "Tufan" if appdata else Path.home() / ".tufan"
         base.mkdir(parents=True, exist_ok=True)
         log_path = base / "startup_error.log"
         log_path.write_text(tb, encoding="utf-8")
     except OSError:
         pass
 
-    msg = f"TinyTufan failed to start:\n\n{type(exc).__name__}: {exc}"
+    msg = f"Tufan failed to start:\n\n{type(exc).__name__}: {exc}"
     if log_path is not None:
         msg += f"\n\nDetails saved to:\n{log_path}"
     msg += "\n\nTip: run 'run.bat --debug' in a terminal to see full output."
@@ -30,7 +30,7 @@ def _report_fatal_startup_error(exc: BaseException) -> None:
         try:
             import ctypes
 
-            ctypes.windll.user32.MessageBoxW(None, msg, "TinyTufan Startup Error", 0x10)
+            ctypes.windll.user32.MessageBoxW(None, msg, "Tufan Startup Error", 0x10)
             return
         except Exception:
             pass
@@ -38,7 +38,7 @@ def _report_fatal_startup_error(exc: BaseException) -> None:
 
 
 def _run() -> int:
-    from tinytufan.app.bootstrap import main
+    from tufan.app.bootstrap import main
 
     return main()
 

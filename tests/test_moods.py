@@ -3,10 +3,10 @@
 from datetime import datetime
 from pathlib import Path
 
-from tinytufan.pet.dialogue import MOOD_LINES, UPSET_GAME_REFUSAL_LINES
-from tinytufan.pet.moods import ALL_MOODS, Mood, MoodEngine
-from tinytufan.pet.states import PetState
-from tinytufan.storage.database import AppSettings, Storage
+from tufan.pet.dialogue import MOOD_LINES, UPSET_GAME_REFUSAL_LINES
+from tufan.pet.moods import ALL_MOODS, Mood, MoodEngine
+from tufan.pet.states import PetState
+from tufan.storage.database import AppSettings, Storage
 
 
 class FakeClock:

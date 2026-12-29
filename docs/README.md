@@ -1,4 +1,4 @@
-# TinyTufan Documentation
+# Tufan Documentation
 
 - [BLUEPRINT.md](../BLUEPRINT.md) — Approved product and architecture blueprint.
 - [AUDIT.md](../AUDIT.md) — QA audit matrix, bug fixes, and manual verification status.

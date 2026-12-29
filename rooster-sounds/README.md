@@ -14,7 +14,7 @@ The 5 starter `.wav` files bundled here are **real chicken/rooster field recordi
 | `cluck_2.wav` | `Hens leaving coop.ogg` | Public domain | Real chicken clucking |
 | `alarm_1.wav` | `Hen announcing shes lain an egg.ogg` | Public domain | Real chicken alarm/cackle |
 
-> **Important:** I could not confirm these public-domain recordings are from a Bangladeshi **Deshi rooster (দেশি মোরগ)**. To replace them with your own Deshi rooster recordings, drop `crow_1..5.wav`, `cluck_1..2.wav`, and `alarm_1..2.wav` (16-bit PCM `.wav`) into this folder or `%APPDATA%\TinyTufan\rooster-sounds\`.
+> **Important:** I could not confirm these public-domain recordings are from a Bangladeshi **Deshi rooster (দেশি মোরগ)**. To replace them with your own Deshi rooster recordings, drop `crow_1..5.wav`, `cluck_1..2.wav`, and `alarm_1..2.wav` (16-bit PCM `.wav`) into this folder or `%APPDATA%\Tufan\rooster-sounds\`.
 
 - Beak opening automatically follows the real WAV amplitude envelope while a crow clip plays.
 - Automatic crows respect a ≥20-second cooldown; clicking **`Crow now!`** plays immediately.
