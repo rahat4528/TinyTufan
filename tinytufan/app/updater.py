@@ -44,7 +44,12 @@ def is_newer_version(latest: str, current: str) -> bool:
     max_len = max(len(lv), len(cv))
     lv.extend([0] * (max_len - len(lv)))
     cv.extend([0] * (max_len - len(cv)))
-    return tuple(lv) > tuple(cv)
+    if tuple(lv) != tuple(cv):
+        return tuple(lv) > tuple(cv)
+    latest_pre = "-" in latest.split("+", 1)[0]
+    current_pre = "-" in current.split("+", 1)[0]
+    # Final release (e.g. 2.0.0) is newer than a pre-release (e.g. 2.0.0-rc.1).
+    return (not latest_pre) and current_pre
 
 
 def _default_open(req: urllib.request.Request, timeout: float) -> bytes:

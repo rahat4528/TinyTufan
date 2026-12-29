@@ -13,7 +13,7 @@ class FirstRunDialog(QDialog):
 
     def __init__(self, parent: QWidget | None = None, dark_mode: bool = False) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Welcome to TinyTufan (দেশি মোরগ)!")
+        self.setWindowTitle("Welcome to Tufan!")
         self.setMinimumWidth(420)
         self.setStyleSheet(dialog_stylesheet(dark_mode))
         self.setFont(choose_bilingual_font(9))
@@ -29,9 +29,10 @@ class FirstRunDialog(QDialog):
             "and <b>Quit</b> right at top level.<br><br>"
             "• <b>Apologizing:</b> Double-clicking while perched makes him tumble and get upset. "
             "Choose <b>Say sorry</b> or type <b>sorry</b> / <b>দুঃখিত</b>.<br><br>"
-            "• <b>Real rooster sounds:</b> Open <b>Settings → Sound → Open rooster-sounds Folder</b> "
-            "and add your real WAV recordings (<code>crow_1..5.wav</code>, <code>cluck_1..2.wav</code>, "
-            "<code>alarm_1..2.wav</code>). Zero synthetic or cartoon sounds are used.<br><br>"
+            "• <b>Real rooster sounds:</b> 5 Public Domain starter WAVs are included "
+            "(<code>crow_1..2</code>, <code>cluck_1..2</code>, <code>alarm_1</code>). "
+            "Open <b>Settings → Sound → Open rooster-sounds Folder</b> anytime to swap in your own "
+            "Deshi rooster recordings. Zero synthetic or cartoon sounds are used.<br><br>"
             "• <b>Real photo (optional):</b> Drop a transparent PNG named "
             "<code>rooster-photo.png</code> into <code>%APPDATA%\\TinyTufan\\</code>.<br><br>"
             "• <b>Shortcut:</b> Press <b>Ctrl+Alt+T</b> anytime to hide or call him back.",

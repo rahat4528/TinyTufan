@@ -64,7 +64,7 @@ class SettingsWindow(QDialog):
         self._storage = storage
         self._settings = settings
 
-        self.setWindowTitle("TinyTufan Settings")
+        self.setWindowTitle("Tufan Settings")
         self.setMinimumSize(480, 440)
         self.resize(520, 500)
         self.setStyleSheet(dialog_stylesheet(settings.dark_mode))
@@ -75,7 +75,7 @@ class SettingsWindow(QDialog):
         tabs.addTab(_scrollable(self._build_general_tab()), "General")
         tabs.addTab(_scrollable(self._build_sound_tab()), "Sound")
         tabs.addTab(_scrollable(self._build_timers_tab()), "Focus && Alerts")
-        tabs.addTab(self._build_reminders_tab(), "Reminders")
+        tabs.addTab(_scrollable(self._build_reminders_tab()), "Reminders")
         tabs.addTab(_scrollable(self._build_extras_tab()), "Extras && Backup")
 
         save_btn = QPushButton("Save", self)
@@ -90,6 +90,19 @@ class SettingsWindow(QDialog):
         buttons.addWidget(save_btn)
 
         root = QVBoxLayout(self)
+        self._secret_warning = QLabel(
+            "Warning: DPAPI encryption was unavailable; API keys were stored marked 'plain:'. "
+            "Protect access to %APPDATA%\\TinyTufan.",
+            self,
+        )
+        self._secret_warning.setWordWrap(True)
+        warn_bg = "#4A2218" if settings.dark_mode else "#FDE8E4"
+        warn_fg = "#FFDAD4" if settings.dark_mode else "#8C1D18"
+        self._secret_warning.setStyleSheet(
+            f"color: {warn_fg}; background: {warn_bg}; border-radius: 6px; padding: 8px;"
+        )
+        self._secret_warning.setVisible(storage.has_unprotected_secrets())
+        root.addWidget(self._secret_warning)
         root.addWidget(tabs, 1)
         root.addLayout(buttons)
 
@@ -173,10 +186,15 @@ class SettingsWindow(QDialog):
         cluck_n = len(mgr.list_clips("cluck"))
         alarm_n = len(mgr.list_clips("alarm"))
 
+        byo_note = (
+            " (<b>bring-your-own</b>; no WAV files shipped by default)"
+            if (crow_n + cluck_n + alarm_n) == 0
+            else ""
+        )
         status_msg = (
-            f"<b>Real Rooster WAVs found:</b> {crow_n} crow, {cluck_n} cluck, {alarm_n} alarm.<br>"
+            f"<b>Real Rooster WAVs found:</b> {crow_n} crow, {cluck_n} cluck, {alarm_n} alarm{byo_note}.<br>"
             "No synthetic, AI, or cartoon sounds are ever used. "
-            "Drop <code>crow_1..5.wav</code>, <code>cluck_1..2.wav</code>, and <code>alarm_1..2.wav</code> "
+            "Drop your own <code>crow_1..5.wav</code>, <code>cluck_1..2.wav</code>, and <code>alarm_1..2.wav</code> "
             f"into:<br><code>{sounds_dir}</code>"
         )
         status_lbl = QLabel(status_msg, tab)
@@ -538,6 +556,7 @@ class SettingsWindow(QDialog):
     def _on_save(self) -> None:
         updated = self._collect_settings()
         self._storage.save_settings(updated)
+        self._secret_warning.setVisible(self._storage.has_unprotected_secrets())
         self._settings = updated
         self.settings_saved.emit(updated)
         self.accept()
@@ -581,7 +600,7 @@ class SettingsWindow(QDialog):
 
     def _on_export_backup(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export TinyTufan Backup", "tinytufan_backup.json", "JSON Files (*.json)"
+            self, "Export Tufan Backup", "tufan_backup.json", "JSON Files (*.json)"
         )
         if not path:
             return
@@ -595,7 +614,7 @@ class SettingsWindow(QDialog):
 
     def _on_restore_backup(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "Restore TinyTufan Backup", "", "JSON Files (*.json)"
+            self, "Restore Tufan Backup", "", "JSON Files (*.json)"
         )
         if not path:
             return

@@ -6,6 +6,7 @@ import array
 import io
 import logging
 import queue
+import re
 import sys
 import tempfile
 import threading
@@ -16,7 +17,13 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from tinytufan.voice.base import BANGLA_VOICE_NAME, VoiceSettings, sanitize_bangla_text
+from tinytufan.voice.base import (
+    BANGLA_VOICE_NAME,
+    KNOWN_AZURE_REGIONS,
+    VoiceSettings,
+    is_valid_azure_region,
+    sanitize_bangla_text,
+)
 from tinytufan.voice.cache import AudioCache
 
 logger = logging.getLogger(__name__)
@@ -75,6 +82,16 @@ def scale_pcm_wav_volume(wav_data: bytes, volume: int) -> bytes:
         return wav_data
 
 
+__all__ = [
+    "AzureAuthError",
+    "KNOWN_AZURE_REGIONS",
+    "build_bangla_ssml",
+    "is_valid_azure_region",
+    "scale_pcm_wav_volume",
+    "synthesize_azure_bangla",
+]
+
+
 def synthesize_azure_bangla(
     text: str,
     api_key: str,
@@ -87,6 +104,9 @@ def synthesize_azure_bangla(
     key = api_key.strip()
     reg = region.strip().lower()
     if not key or not reg or not text.strip():
+        return None
+    if not is_valid_azure_region(reg):
+        logger.warning("Rejected unknown or malformed Azure Speech region.")
         return None
 
     url = f"https://{reg}.tts.speech.microsoft.com/cognitiveservices/v1"

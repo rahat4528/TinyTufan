@@ -2,6 +2,20 @@
 
 All notable changes to TinyTufan are documented here.
 
+## [2.0.0-rc.1] - 2026-12-29
+
+### Added
+- **Dedicated Study Mode (External PDF Reader Guard):** Separate launcher (`Start Study Mode...` in pet right-click & tray menus) that opens a validated `.pdf` (`%PDF-` header check) in an installed standalone PDF reader (`SumatraPDF`, `Acrobat`, `Foxit`, `PDF-XChange`) or an isolated tabless `--app` browser window, or attaches to an open standalone PDF window (blocking regular multi-tab browsers). Adds optional study duration (`No limit`, `25 min`, `50 min`, or `Custom 1–240 min`) with countdown and target-reached prompt (`Take a Break / Exit`, `+15 min`, or `Keep Studying`). Keeps the PDF focused, caps auto-reopens (`3` in `60 s`) before prompting to re-attach, locks Tufan dragging/games/chat/menus/hotkeys, shows an unclosable floating Study Bar with **Exit Study Mode** (Yes/No confirmation; records whole minutes to Focus Statistics), holds modal reminders until exit, and keeps Tufan perched in `FOCUSED` mood with water/eye/posture break bubbles (active by choice unless DND is on). Note: not an embedded PDF reader.
+- **Custom Icon, Half Size & Unified Name:** Added multi-size `assets/tinytufan.ico` (`--icon` + shortcut `IconLocation`), reduced default pet size by half (`93 × 124 px`, `FOOT_PADDING=14`), and unified user-facing app/pet/shortcut names to **`Tufan`** (keeping internal `%APPDATA%\TinyTufan` data path unchanged).
+- **Starter Real Rooster Sounds:** Bundled 5 Public Domain real chicken/rooster field recordings (`crow_1..2.wav`, `cluck_1..2.wav`, `alarm_1.wav`, trimmed and peak-normalized) in `rooster-sounds/`, copied by `build.bat`/`install.bat`, stopped prior async clip before rewriting scaled temp WAV, and allowed manual **`Crow now!`** to bypass the 20 s automatic cooldown.
+
+### Fixed & Changed (QA Audit Remediation)
+- **P0 Startup Crash Fixed:** Removed undefined `OUTFITS` stub in `PetWindow` and added headless boot + settings save smoke tests (`tests/test_boot_smoke.py`).
+- **Rooster-Only Cleanup:** Deleted dead `tinytufan/pet/animation.py` (`CatAnimator`), unified mood/physics/interaction channels into `RoosterAnimator` and `RoosterPainter`, cleaned remaining cat wording in Bangla menu & docs, and aligned docs (`AUDIT.md`, `MANUAL_CHECKLIST.md`, `BLUEPRINT.md`, `ARCHITECTURE.md`, `docs/LICENSES.md`, `README.md`) to the Bangladeshi Deshi Rooster identity (`7 interactive moods + baseline content = 8 Mood states`, `64-bit Python 3.10–3.13`).
+- **Security:** Enforced `KNOWN_AZURE_REGIONS` + `^[a-z0-9]+$` validation on Azure Speech region load, backup restore, and HTTPS host construction; added explicit `'plain:'` marker and visible Settings/bubble warning when DPAPI fallback occurs (`tinytufan/storage/secrets.py`).
+- **DND, Sound & Settings:** Routed AI chat replies and auto-update bubbles through DND checks; added live Settings volume PCM scaling to `RoosterSoundManager.play_async`; appended missing-WAV notice softly without overwriting the main message; wrapped the `Reminders` tab in `QScrollArea` so all 5 tabs scroll cleanly.
+- **Installers & CI Portability:** Pinned `pywin32==312; sys_platform == "win32"`, platform-gated DPAPI tests, hardened `uninstall.bat` (`%TEMP%` relocation, `.tinytufan_install` verification, confirmation prompt before removal, real exit codes), hardened `install.bat` (`/MIR` on `_internal`, scoped stop, marker file), and hardened `run.bat` (64-bit Python 3.10–3.13 + `pip` health validation).
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

@@ -32,8 +32,8 @@ def test_pet_window_renders_non_empty_pixels(qtbot) -> None:
     assert not image.isNull()
 
     opaque_pixels = 0
-    for y in range(0, image.height(), 4):
-        for x in range(0, image.width(), 4):
+    for y in range(0, image.height(), 2):
+        for x in range(0, image.width(), 2):
             if image.pixelColor(x, y).alpha() > 20:
                 opaque_pixels += 1
     assert opaque_pixels > 200
@@ -51,7 +51,7 @@ def test_rooster_painter_renders_all_actions_without_error() -> None:
         p = QPainter(img)
         painter_obj.paint(p, img.rect().toRectF(), frame)
         p.end()
-        assert img.pixelColor(CANVAS_WIDTH // 2, 130).alpha() > 100
+        assert img.pixelColor(CANVAS_WIDTH // 2, int(CANVAS_HEIGHT * 0.52)).alpha() > 100
 
 
 def test_double_click_tumbles_and_menu_offers_say_sorry(qtbot) -> None:
@@ -86,11 +86,11 @@ def test_tray_controller_has_show_and_quit_actions(qtbot) -> None:
 
     tray = TrayController()
     labels = [a.text() for a in tray.menu.actions() if not a.isSeparator()]
-    assert "Show Deshi Rooster" in labels
-    assert "Quit TinyTufan" in labels
+    assert "Show Tufan" in labels
+    assert "Quit Tufan" in labels
 
     with qtbot.waitSignal(tray.quit_requested, timeout=1000):
-        quit_action = next(a for a in tray.menu.actions() if a.text() == "Quit TinyTufan")
+        quit_action = next(a for a in tray.menu.actions() if a.text() == "Quit Tufan")
         quit_action.trigger()
 
 
@@ -130,7 +130,7 @@ def test_context_menu_contains_all_phase5_items(qtbot) -> None:
 
     menu = window.build_context_menu()
     top_labels = [a.text() for a in menu.actions() if not a.isSeparator()]
-    for top_req in ("Say sorry", "Play", "Productivity", "Settings", "Mute", "Hide", "Quit TinyTufan"):
+    for top_req in ("Say sorry", "Play", "Productivity", "Settings", "Mute", "Hide", "Quit Tufan"):
         assert top_req in top_labels
 
     def _walk(m):

@@ -37,15 +37,19 @@ class TrayController(QObject):
     stats_requested = Signal()
     focus_toggle_requested = Signal()
     game_requested = Signal(str)
+    study_mode_requested = Signal()
+    study_exit_requested = Signal()
+    study_refocus_requested = Signal()
     quit_requested = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
+        self._study_mode = False
         self._tray = QSystemTrayIcon(build_tray_icon(), self)
-        self._tray.setToolTip("TinyTufan")
+        self._tray.setToolTip("Tufan")
 
         self._menu = QMenu()
-        self._show_action = QAction("Show Deshi Rooster", self._menu)
+        self._show_action = QAction("Show Tufan", self._menu)
         self._show_action.triggered.connect(self.show_requested.emit)
         self._menu.addAction(self._show_action)
 
@@ -53,7 +57,17 @@ class TrayController(QObject):
         self._reset_pos_action.triggered.connect(self.reset_position_requested.emit)
         self._menu.addAction(self._reset_pos_action)
 
+        self._study_refocus_action = QAction("Bring PDF to Front", self._menu)
+        self._study_refocus_action.triggered.connect(self.study_refocus_requested.emit)
+        self._study_refocus_action.setVisible(False)
+        self._menu.addAction(self._study_refocus_action)
+
+        self._study_action = QAction("Start Study Mode...", self._menu)
+        self._study_action.triggered.connect(self._on_study_action)
+        self._menu.addAction(self._study_action)
+
         games_menu = self._menu.addMenu("Games")
+        self._games_menu_action = games_menu.menuAction()
         for key, label in (
             ("rps", "Rock Paper Scissors"),
             ("guess", "Guess My Number"),
@@ -91,9 +105,22 @@ class TrayController(QObject):
 
         self._menu.addSeparator()
 
-        self._quit_action = QAction("Quit TinyTufan", self._menu)
+        self._quit_action = QAction("Quit Tufan", self._menu)
         self._quit_action.triggered.connect(self.quit_requested.emit)
         self._menu.addAction(self._quit_action)
+
+        self._lockable_actions = (
+            self._show_action,
+            self._reset_pos_action,
+            self._games_menu_action,
+            self._click_through_action,
+            self._dnd_action,
+            self._focus_action,
+            todo_action,
+            stats_action,
+            settings_action,
+            self._quit_action,
+        )
 
         self._tray.setContextMenu(self._menu)
         self._tray.activated.connect(self._on_activated)
@@ -119,6 +146,20 @@ class TrayController(QObject):
         self._dnd_action.setChecked(bool(enabled))
         self._dnd_action.blockSignals(False)
 
+    def set_study_mode(self, enabled: bool) -> None:
+        """Disable distracting tray actions while Study Mode is active."""
+        self._study_mode = bool(enabled)
+        for act in self._lockable_actions:
+            act.setEnabled(not self._study_mode)
+        self._study_refocus_action.setVisible(self._study_mode)
+        self._study_action.setText("Exit Study Mode..." if self._study_mode else "Start Study Mode...")
+
+    def _on_study_action(self) -> None:
+        if self._study_mode:
+            self.study_exit_requested.emit()
+        else:
+            self.study_mode_requested.emit()
+
     def show(self) -> None:
         if QSystemTrayIcon.isSystemTrayAvailable():
             self._tray.show()
@@ -131,4 +172,7 @@ class TrayController(QObject):
             QSystemTrayIcon.ActivationReason.Trigger,
             QSystemTrayIcon.ActivationReason.DoubleClick,
         ):
-            self.show_requested.emit()
+            if self._study_mode:
+                self.study_refocus_requested.emit()
+            else:
+                self.show_requested.emit()

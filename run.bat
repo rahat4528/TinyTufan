@@ -12,25 +12,45 @@ set "VENV_PYW=%VENV_DIR%\Scripts\pythonw.exe"
 set "REQ_FILE=requirements.txt"
 set "REQ_STAMP=%VENV_DIR%\.deps_installed"
 
-if exist "%VENV_PY%" goto check_deps
+if not exist "%VENV_PY%" goto create_venv
+"%VENV_PY%" -c "import struct, sys; raise SystemExit(0 if ((3,10) <= sys.version_info[:2] <= (3,13) and struct.calcsize('P')*8 == 64) else 1)" >nul 2>&1
+if errorlevel 1 goto bad_venv
+"%VENV_PY%" -m pip --version >nul 2>&1
+if not errorlevel 1 goto check_deps
 
-echo [1/3] Looking for Python 3.10+...
+:bad_venv
+echo [TinyTufan] Existing .venv is incompatible (requires 64-bit Python 3.10-3.13 and healthy pip).
+set /p "REBUILD=Delete and rebuild .venv now? (Y/N): "
+if /i not "%REBUILD%"=="Y" exit /b 1
+rmdir /s /q "%VENV_DIR%"
+
+:create_venv
+echo [1/3] Looking for 64-bit Python 3.10-3.13...
 set "SYS_PY="
-where py >nul 2>&1
-if not errorlevel 1 (
-    py -3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
-    if not errorlevel 1 set "SYS_PY=py -3"
+for %%V in (3.13 3.12 3.11 3.10) do (
+    if not defined SYS_PY (
+        py -%%V -c "import struct, sys; raise SystemExit(0 if ((3,10) <= sys.version_info[:2] <= (3,13) and struct.calcsize('P')*8 == 64) else 1)" >nul 2>&1
+        if not errorlevel 1 set "SYS_PY=py -%%V"
+    )
+)
+if not defined SYS_PY (
+    where py >nul 2>&1
+    if not errorlevel 1 (
+        py -3 -c "import struct, sys; raise SystemExit(0 if ((3,10) <= sys.version_info[:2] <= (3,13) and struct.calcsize('P')*8 == 64) else 1)" >nul 2>&1
+        if not errorlevel 1 set "SYS_PY=py -3"
+    )
 )
 if not defined SYS_PY (
     where python >nul 2>&1
     if not errorlevel 1 (
-        python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
+        python -c "import struct, sys; raise SystemExit(0 if ((3,10) <= sys.version_info[:2] <= (3,13) and struct.calcsize('P')*8 == 64) else 1)" >nul 2>&1
         if not errorlevel 1 set "SYS_PY=python"
     )
 )
 if not defined SYS_PY (
     echo.
-    echo [TinyTufan] Python 3.10 or newer was not found.
+    echo [TinyTufan] A supported 64-bit Python 3.10-3.13 was not found.
+    echo   Python 3.14+ is not yet verified with PySide6 / PyInstaller pins.
     echo   Quick fix - copy and paste this in PowerShell:
     echo     winget install Python.Python.3.12
     echo   Then close and re-open this terminal and run run.bat again.
@@ -57,7 +77,8 @@ echo [2/3] Dependencies ready.
 goto launch_app
 
 :install_deps
-echo [2/3] Installing TinyTufan dependencies - about 85 MB, first time only...
+echo [2/3] Installing TinyTufan dependencies - about 85 MB download, first time only...
+"%VENV_PY%" -m pip install --upgrade pip --disable-pip-version-check >nul 2>&1
 "%VENV_PY%" -m pip install --disable-pip-version-check -r "%REQ_FILE%"
 if errorlevel 1 (
     echo.

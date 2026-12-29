@@ -1,65 +1,47 @@
 # TinyTufan Blueprint
 
 ## 1. Role and Status
-Lead developer, UI/UX designer, and tester. Planning is complete and this blueprint is approved. Deliver a finished, production-ready app, reusing and extending existing verified code.
+Lead developer, UI/UX designer, and tester. Approved specification updated for **Tufan (`2.0.0-rc.1`)** before the `v2.0.0` production release.
 
 ## 2. Product
-A playful, polished Python desktop pet for Windows. Tufan is a cute male cat with a soft 3D look and a manly voice who behaves like a tiny friend.
+A playful, polished Python desktop companion for Windows featuring a realistic animated **Bangladeshi Deshi Rooster (দেশি মোরগ)** with real rooster WAV sound support and bilingual English/Bangla text bubbles.
 
 ## 3. Movement and Moods
-- Transparent, always-on-top; original art with smooth animation.
-- Draggable; perches anywhere on screen and swings his legs.
-- Natural dragging, falling, landing, bouncing and recovery.
+- Transparent, always-on-top original procedural vector art with smooth 30 FPS animation (`RoosterPainter` & unified `RoosterAnimator`).
+- Draggable; perches anywhere on screen and swings his legs playfully while idle-perched.
+- Natural dragging, falling, landing, bouncing, dizziness, and recovery.
 - Double-click while perched or a hard fling makes him tumble.
-- Behaves as usual during full-screen videos and games.
-- Moods: happy (play or petting), bored (ignored 10 minutes), sleepy (late night or long idle), excited (games), focused (timer), dizzy (after a fall), upset (after double-click).
-- Upset survives restarts until I choose "Say sorry" or type "sorry" / "দুঃখিত". He refuses games but still delivers alerts.
+- Behaves normally during full-screen videos and games.
+- **Moods (7 interactive moods + baseline `content` = 8 `Mood` enum states):** `happy` (play or petting), `bored` (ignored 10 minutes), `sleepy` (late night or long idle), `excited` (games), `focused` (timer), `dizzy` (after a fall), `upset` (after double-click), plus baseline `content`.
+- `upset` survives restarts until the user chooses `"Say sorry"` or types `"sorry"` / `"দুঃখিত"`. He refuses games while upset but still delivers alerts.
 
-## 4. Voice and Language
-English and Bangla. Offline Windows male voice for English; Azure `bn-BD-PradeepNeural` for Bangla. Users enter their own API key in Settings. Includes speech bubbles, caching, mute, volume, queued lines, and offline fallback. Speech never freezes the app.
+## 4. Audio and Language
+- Bilingual English and Bangla UI/bubbles (`lang`: `en`, `bn`, `both`).
+- Rooster mode uses **real bring-your-own WAV recordings** (`crow_1..5.wav`, `cluck_1..2.wav`, `alarm_1..2.wav` in `rooster-sounds/`) scaled by Settings volume with ≥20 s crow gap, never synthetic/AI rooster audio, with a one-time missing-files notice appended non-destructively.
+- Offline Windows SAPI and optional online Azure `bn-BD-PradeepNeural` remain cleanly gated and strictly validated against `KNOWN_AZURE_REGIONS` to prevent host injection.
 
 ## 5. Menu and Games
-- Right-click menu for every feature, language, settings, hide, and quit, plus a tray icon.
-- Rock Paper Scissors, Guess My Number (1-100), and 30-second Catch Me.
+- Right-click menu (`Crow now!`, grouped **Play**, **Productivity**, **Settings**, plus top-level **Mute**, **Hide**, **Quit**) and tray safety menu.
+- Rock Paper Scissors, Guess My Number (1–100), and 30-second Catch Me!.
 
 ## 6. Productivity and Alerts
-- One-time, daily, and weekly reminders, snooze 5/10/30 minutes, and missed reminders at startup.
-- To-do list with gentle nudges.
-- Focus timer (25/5, adjustable), daily and weekly statistics.
-- Water every 60 minutes, eye break every 20, posture every 45; they do not pile up and wait during focus.
-- Battery alerts at 20% and at 100% while charging; handle no battery.
-- App comments at most every 10 minutes, with ignore list and off switch.
+- One-time, daily, and weekly reminders, snooze 5/10/30 minutes, and missed reminders shown sequentially at startup.
+- To-do list with gentle nudges and **Exams & Deadlines** (7/3/1/0-day nudges).
+- Focus timer (25/5, adjustable, persistent across restarts) + daily and weekly statistics charts.
+- Water (60m), eye break (20m), and posture break (45m); coordinated to avoid pile-up and deferred during focus.
+- Battery alerts at 20% and 100% while charging (safely handles desktops without batteries).
+- App comments at most every 10 minutes, with process-name ignore list and off switch.
+- Manual & scheduled Do Not Disturb (suppresses alerts/AI replies/update banners and holds due reminders until quiet hours end).
 
 ## 7. Extras
-- Size slider and click-through mode, reversible from the tray.
-- Feeding and petting without harsh penalties.
-- Walking on window tops, with an off switch.
-- Character packs, using only original or licensed art.
-- AI chat and push-to-talk voice commands: propose service, cost, and privacy effects and get approval first. Off by default.
+- Size slider (`60–180%`) and click-through mode, reversible from tray.
+- Feeding grain and petting animations without harsh penalties.
+- Optional geometry-only window-top walking & edge climbing, with off switches.
+- Optional companion rooster friend (`FriendPetWindow`), opt-in check-only updater, and opt-in Gemini AI Chat / Push-to-Talk (off by default).
 
-## 8. UI/UX
-Warm colors, rounded speech bubbles that stay on screen, readable Bangla, small game panels, simple settings window, and clear error messages.
+## 8. Technology and Architecture
+Python **3.10–3.13** (64-bit), `PySide6-Essentials`, `psutil`, `pywin32`, SQLite in `%APPDATA%\TinyTufan`, `pytest`, `pytest-qt`, PyInstaller.
+Folders: `tinytufan/{app,pet,voice,games,features,monitors,ui,storage}`, `assets`, `rooster-sounds`, `tests`, `docs`.
 
-## 9. Technology and Architecture
-Python 3.10+, PySide6, Windows SAPI, Azure Speech, `psutil`, `pywin32`, SQLite in `%APPDATA%\TinyTufan`, `pytest`, `pytest-qt`, PyInstaller.
-Folders: `app`, `pet`, `voice`, `games`, `features`, `monitors`, `ui`, `storage`, `assets`, `tests`, and `docs`.
-Monitors send events to a behavior state machine that controls animation and speech. Database migrations, error logs, single-instance control, Windows 10/11, multiple monitors, and 100-200% scaling. Easy source setup with `run.bat`; portable packaged build. Start with Windows is off.
-
-## 10. Privacy and Open Source
-No keylogging or screenshots; read only the active app's process name (and window top geometry only when window-top walking is enabled). Only Bangla speech text and approved AI features go online; never send app or file names. Store keys securely (DPAPI) and never commit or bundle them. Check and credit licenses; never copy unlicensed code.
-
-## 11. Phases
-1. Setup and character: `run.bat` starts him on a fresh PC.
-2. Movement: he never gets lost off screen.
-3. Moods and apology: every mood can be triggered.
-4. Voice: both languages work; network failures are harmless.
-5. Menu and games: each game can be won, lost, and closed.
-6. Productivity and alerts: data survives restart and sleep.
-7. Extras: each can be turned off.
-8. Final QA and release.
-
-## 12. Testing
-Unit, UI, and regression tests. Test offline use, wrong API key, sleep and wake, no battery, corrupted data, opening twice, and a 2-hour idle run for CPU and memory. Check Git history for keys. Test the package on a clean PC. Finish with a table of every requirement marked Pass, Fail, or Needs my check.
-
-## 13. Working Rules
-Private GitHub repository. Continue through the phases without waiting for new prompts; commit, push, and report progress after each. Ask one short question at a time only when input or approval is needed. Never claim untested work was tested. No placeholders. Tag `1.0.0` only after manual Windows checks are confirmed.
+## 9. Privacy and Security
+No keylogging or screenshots; reads only active app process name (and window top geometry only when window-top walking is active). Exported backups exclude API keys and auto-save existing data first. Secrets use per-user Windows DPAPI (`dpapi:`) or explicitly warn and mark fallback values with `plain:`. Check `docs/LICENSES.md` for all asset and dependency attribution.

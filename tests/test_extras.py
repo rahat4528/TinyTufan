@@ -55,4 +55,4 @@ def test_rooster_renders_all_actions_cleanly() -> None:
         p = QPainter(img)
         painter_obj.paint(p, QRectF(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT), frame)
         p.end()
-        assert img.pixelColor(CANVAS_WIDTH // 2, 130).alpha() > 100
+        assert img.pixelColor(CANVAS_WIDTH // 2, int(CANVAS_HEIGHT * 0.52)).alpha() > 100

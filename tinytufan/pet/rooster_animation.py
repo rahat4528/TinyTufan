@@ -6,6 +6,9 @@ import math
 import random
 from dataclasses import dataclass
 
+from tinytufan.pet.moods import Mood
+from tinytufan.pet.states import PetState
+
 ROOSTER_ACTIONS: tuple[str, ...] = ("idle", "walk", "forage", "crow", "react")
 
 
@@ -14,6 +17,8 @@ class RoosterFrame:
     """Pose values consumed by RoosterPainter for a single rendered frame."""
 
     action: str = "idle"
+    mood: Mood = Mood.CONTENT
+    state: PetState = PetState.PERCHED
     head_turn: float = 0.0        # -1.0 (left) .. +1.0 (right) quick head turns
     head_bob_y: float = 0.0       # Vertical bob (1 per walk step, down on peck)
     neck_stretch: float = 0.0     # 0..1 upright stretch during crowing
@@ -32,19 +37,37 @@ class RoosterFrame:
     tail_sway: float = 0.0        # degrees gentle sickle-tail sway
     facing: int = 1               # +1 right, -1 left
     breath: float = 0.0           # subtle chest breathing
+    rotation_deg: float = 0.0     # Whole-body rotation (tumble, climb tilt, dizzy wobble)
+    squash_x: float = 1.0         # Horizontal landing squash
+    squash_y: float = 1.0         # Vertical landing stretch
+    held_amount: float = 0.0      # 0..1 held/dragged blend
+    dizzy_amount: float = 0.0     # 0..1 dizzy stars/wobble blend
+    dizzy_phase: float = 0.0      # Spinning phase for dizzy stars
+    fall_amount: float = 0.0      # 0..1 airborne falling/tumbling blend
+    mood_phase: float = 0.0       # Continuous phase for mood accents (Zzz, sparkle, etc.)
+    feed_amount: float = 0.0      # 0..1 cheerful grain eating blend
+    pet_amount: float = 0.0       # 0..1 gentle petting hearts blend
+
+
+def _damp(current: float, target: float, rate: float, dt: float) -> float:
+    return current + (target - current) * (1.0 - math.exp(-rate * dt))
 
 
 class RoosterAnimator:
-    """Drives natural, non-repetitive Deshi rooster movements with smooth blending."""
+    """Drives natural, non-repetitive Deshi rooster movements across moods and physics states."""
 
     MIN_CROW_GAP_S = 20.0
 
     def __init__(
         self,
         rng: random.Random | None = None,
+        state: PetState = PetState.PERCHED,
+        mood: Mood = Mood.CONTENT,
         reduced_motion: bool = False,
     ) -> None:
         self._rng = rng or random.Random()
+        self.state = state
+        self.mood = mood
         self.reduced_motion = bool(reduced_motion)
 
         self._elapsed = 0.0
@@ -71,6 +94,18 @@ class RoosterAnimator:
         self._body_pitch = 0.0
         self._beak_open = 0.0
         self._wing_flap = 0.0
+        self._rotation_deg = 0.0
+        self._held_amount = 0.0
+        self._fall_amount = 0.0
+        self._dizzy_amount = 0.0
+        self._feed_timer = 0.0
+        self._pet_timer = 0.0
+        self._squash_x = 1.0
+        self._squash_y = 1.0
+
+    @property
+    def elapsed(self) -> float:
+        return self._elapsed
 
     @property
     def action(self) -> str:
@@ -79,6 +114,28 @@ class RoosterAnimator:
     @property
     def facing(self) -> int:
         return self._facing
+
+    def trigger_feed(self, duration: float = 2.6) -> None:
+        """Play a cheerful grain-pecking animation."""
+        self._feed_timer = max(0.5, float(duration))
+        self.trigger_action("forage", duration=duration)
+
+    def trigger_pet(self, duration: float = 2.4) -> None:
+        """Play a happy feathered petting animation with floating hearts."""
+        self._pet_timer = max(0.5, float(duration))
+        if self._action != "crow":
+            self.trigger_action("idle", duration=duration)
+
+    def trigger_squash(self, strength: float) -> None:
+        """Apply temporary landing squash/stretch (skipped in reduced motion)."""
+        if self.reduced_motion:
+            return
+        s = max(0.0, min(1.0, float(strength)))
+        self._squash_x = max(self._squash_x, 1.0 + 0.16 * s)
+        self._squash_y = min(self._squash_y, 1.0 - 0.14 * s)
+
+    def current_frame(self) -> RoosterFrame:
+        return self.advance(0.0)
 
     def can_crow(self) -> bool:
         return (self._elapsed - self._last_crow_at) >= self.MIN_CROW_GAP_S
@@ -123,6 +180,9 @@ class RoosterAnimator:
 
     def _pick_next_action(self) -> None:
         """Choose the next natural action without falling into an obvious repeating loop."""
+        if self.state in (PetState.DRAGGED, PetState.FALLING, PetState.TUMBLING, PetState.DIZZY):
+            self.trigger_action("idle")
+            return
         weights: dict[str, float] = {
             "idle": 3.4,
             "walk": 2.4,
@@ -151,10 +211,15 @@ class RoosterAnimator:
                 break
         self.trigger_action(chosen)
 
-    def advance(self, dt: float) -> RoosterFrame:
+    def advance(self, dt: float, rotation_deg: float = 0.0) -> RoosterFrame:
         dt = max(0.0, min(0.1, float(dt)))
         self._elapsed += dt
         self._action_timer += dt
+
+        if self._feed_timer > 0.0:
+            self._feed_timer = max(0.0, self._feed_timer - dt)
+        if self._pet_timer > 0.0:
+            self._pet_timer = max(0.0, self._pet_timer - dt)
 
         if self._action_timer >= self._action_duration:
             self._pick_next_action()
@@ -164,6 +229,19 @@ class RoosterAnimator:
         dur = max(0.1, self._action_duration)
         prog = min(1.0, at / dur)
         calm = 0.28 if self.reduced_motion else 1.0
+
+        # Smooth physics state blends
+        self._held_amount = _damp(self._held_amount, 1.0 if self.state == PetState.DRAGGED else 0.0, 14.0, dt)
+        airborne = self.state in (PetState.FALLING, PetState.TUMBLING)
+        self._fall_amount = _damp(self._fall_amount, 1.0 if airborne else 0.0, 12.0, dt)
+        dizzy_on = self.state == PetState.DIZZY or self.mood == Mood.DIZZY
+        self._dizzy_amount = _damp(self._dizzy_amount, 1.0 if dizzy_on else 0.0, 8.0, dt)
+        self._squash_x = _damp(self._squash_x, 1.0, 14.0, dt)
+        self._squash_y = _damp(self._squash_y, 1.0, 14.0, dt)
+        target_rot = rotation_deg
+        if self._dizzy_amount > 0.05 and abs(rotation_deg) < 0.01:
+            target_rot = math.sin(t * 7.5) * 6.0 * self._dizzy_amount * calm
+        self._rotation_deg = _damp(self._rotation_deg, target_rot, 16.0, dt)
 
         # Blinking
         blink = 0.0
@@ -297,6 +375,43 @@ class RoosterAnimator:
                 target_flap = 0.65 * abs(math.sin(step_phase * 0.5)) * calm
                 target_pitch = 8.0 * calm
 
+        # Physics-state & mood adjustments
+        if self.state == PetState.DRAGGED:
+            # Held dangle & balance flutter
+            leg_l_swing = math.sin(t * 6.2) * 0.42 * calm
+            leg_r_swing = -math.sin(t * 6.2) * 0.42 * calm
+            leg_l_lift = 0.35
+            leg_r_lift = 0.35
+            target_flap = max(target_flap, (0.28 + 0.18 * math.sin(t * 14.0)) * calm)
+        elif airborne:
+            leg_l_swing = math.sin(t * 9.5) * 0.55 * calm
+            leg_r_swing = -math.sin(t * 9.5) * 0.55 * calm
+            leg_l_lift = 0.45
+            leg_r_lift = 0.45
+            target_flap = max(target_flap, (0.45 + 0.3 * abs(math.sin(t * 18.0))) * calm)
+        elif self.state == PetState.PERCHED and self._action == "idle" and self._feed_timer <= 0.0:
+            # Swings legs playfully while perched
+            leg_l_swing = math.sin(t * 3.1) * 0.46 * calm
+            leg_r_swing = -math.sin(t * 3.1) * 0.46 * calm
+            leg_l_lift = 0.14
+            leg_r_lift = 0.14
+
+        if self.mood == Mood.SLEEPY:
+            target_pitch += 7.0
+            blink = max(blink, 0.58)
+        elif self.mood == Mood.UPSET:
+            self._head_turn = -0.35
+            target_pitch -= 4.0
+        elif self.mood == Mood.EXCITED or self._pet_timer > 0.0:
+            target_chest = max(target_chest, 0.25)
+
+        if self._feed_timer > 0.0:
+            # Energetic grain pecking
+            pk = max(0.0, math.sin(t * 10.5))
+            target_pitch = max(target_pitch, (20.0 + pk * 32.0) * calm)
+            head_bob = max(head_bob, pk * 16.0 * calm)
+            target_beak = max(target_beak, pk * 0.45)
+
         # Smooth exponential damping so transitions never snap
         blend = min(1.0, dt * 10.0)
         self._neck_stretch += (target_neck - self._neck_stretch) * blend
@@ -305,13 +420,15 @@ class RoosterAnimator:
         self._beak_open += (target_beak - self._beak_open) * min(1.0, dt * 18.0)
         self._wing_flap += (target_flap - self._wing_flap) * min(1.0, dt * 16.0)
 
-        breath = math.sin(t * 2.1) * 1.4 * calm
-        tail_sway = math.sin(t * (2.6 if self._action == "walk" else 1.5)) * (
-            5.0 if self._action != "crow" else 2.0
-        ) * calm
+        breath_amp = 0.9 if self.mood == Mood.SLEEPY else 1.4
+        breath = math.sin(t * (1.5 if self.mood == Mood.SLEEPY else 2.1)) * breath_amp * calm
+        tail_amp = 15.0 if self.state == PetState.PERCHED else (5.0 if self._action != "crow" else 2.0)
+        tail_sway = math.sin(t * (2.6 if self._action in ("walk", "idle") else 1.5)) * tail_amp * calm
 
         return RoosterFrame(
             action=self._action,
+            mood=self.mood,
+            state=self.state,
             head_turn=self._head_turn * calm,
             head_bob_y=head_bob,
             neck_stretch=self._neck_stretch,
@@ -330,4 +447,14 @@ class RoosterAnimator:
             tail_sway=tail_sway,
             facing=self._facing,
             breath=breath,
+            rotation_deg=self._rotation_deg,
+            squash_x=self._squash_x,
+            squash_y=self._squash_y,
+            held_amount=self._held_amount,
+            dizzy_amount=self._dizzy_amount,
+            dizzy_phase=t * 4.5,
+            fall_amount=self._fall_amount,
+            mood_phase=t * 2.2,
+            feed_amount=min(1.0, self._feed_timer / 0.8) if self._feed_timer > 0.0 else 0.0,
+            pet_amount=min(1.0, self._pet_timer / 0.8) if self._pet_timer > 0.0 else 0.0,
         )

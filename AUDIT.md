@@ -1,32 +1,25 @@
-# TinyTufan Final Audit (All Blueprint Requirements)
+# Tufan Audit (`2.0.0-rc.1`, Bangladeshi Deshi Rooster)
+
+> Note: Code version is **`2.0.0-rc.1`** (release `v2.0.0` is **not published yet**; the public `v1.1.0` ZIP is stale). User-facing display name is **Tufan**; internal package/paths stay `tinytufan` / `%APPDATA%\TinyTufan` to preserve saved data.
 
 | Requirement | Status | Evidence / Notes |
 |---|---|---|
-| Cute male cat, soft 3D look, smooth animation | **Pass** | Layered `CatPainter` + `CatAnimator`; contact sheets inspected |
-| Perch anywhere, swinging legs, drag, fall, bounce, dizzy, recovery | **Pass** | `test_physics.py`, `test_animation.py`, `test_qa_regressions.py` |
+| Authentic Bangladeshi Deshi rooster (`দেশি মোরগ`) only, smooth animation | **Pass** | `RoosterPainter` + unified `RoosterAnimator`; cat code (`CatAnimator`, `animation.py`, `cat_painter.py`) removed |
+| Perch anywhere, swinging legs, drag, fall, bounce, dizzy, recovery | **Pass** | `test_physics.py`, `test_animation.py`, `test_deshi_rooster.py`, `test_qa_regressions.py` |
 | Double-click while perched tumbles & stays upset across restart | **Pass** | Real Qt `press → release → press → dblclick` regression test + SQLite `is_upset` |
 | Apology via `"Say sorry"` or `"sorry"` / `"দুঃখিত"` | **Pass** | Menu + `ApologyDialog`; refuses games while upset, delivers alerts |
-| All 7 moods with distinct faces, animations & varied EN/BN lines | **Pass** | `BORED` at 10m idle, `SLEEPY` late night / 25m idle; `test_moods.py` |
+| 7 interactive moods (+ baseline `content` = 8 `Mood` states total) | **Pass** | `BORED` (10m), `SLEEPY` (late night / 25m), `HAPPY`, `EXCITED`, `FOCUSED`, `DIZZY`, `UPSET` + `CONTENT` |
+| Real WAV rooster audio (crow/cluck/alarm) w/ volume scaling & bring-your-own disclosure | **Pass** | `RoosterSoundManager` scales PCM by Settings volume; missing WAV notice appends cleanly without overwriting bubble |
 | Behaves normally during full-screen videos/games | **Needs my check** | Always-on-top flags set; exclusive-fullscreen DirectX/Vulkan may hide overlays by OS design |
-| Offline English male voice + online Azure `bn-BD-PradeepNeural` | **Needs my check** | SAPI male selection, DPAPI key, cache, queue, mute, volume, missing/401/offline notices unit-tested; verify live audio |
-| Speech bubbles, readable Bangla, long-text clamping | **Pass** | Screen-clamped + ellipsis truncation tested; visually verify `Nirmala UI` shaping on Windows |
-| Right-click menu & tray icon for every feature | **Pass** | Games, Feed, Pet, Skins, Moods, Reminders, To-Do, Stats, Focus, Settings, Language, Mute, Click-through, Window-top walking, Hide, Drop, Quit |
-| RPS, Guess My Number (1–100), 30s Catch Me | **Pass** | Win, lose, draw (RPS), invalid/boundary inputs, restart, close, multi-monitor dodge tested |
-| One-time, daily & weekly reminders, snooze 5/10/30m, missed at startup | **Pass** | Safe DB migration tested (`test_phase6_upgrades.py`) |
-| To-do list with gentle nudges & off switch | **Pass** | `todos` table + `TodoDialog` + scheduler nudges tested (`test_todo_and_stats.py`) |
-| Focus timer (25/5 adjustable) + daily & weekly statistics | **Pass** | `focus_sessions` table + `QPainter` bar chart tested |
-| Water (60m), eye (20m), posture (45m); no pile-up; wait during focus | **Pass** | 5-min minimum gap + deferred during focus tested (`test_phase6_upgrades.py`) |
-| Battery 20% / 100% charging / no battery PC | **Pass** | Exact thresholds + `battery=None` tested |
-| App comments (10m cooldown, ignore list, off switch) | **Pass** | Process name only; never sent to Bangla TTS |
-| Size slider (60–180%) & click-through reversible from tray | **Pass** | Proportional `FOOT_PADDING` + tray toggle tested (`test_extras.py`) |
-| Feeding & petting (no harsh penalties, double-click unchanged) | **Pass** | Fish treat + floating hearts animations tested (`test_extras.py`) |
-| Window-top walking (geometry only, off switch) | **Pass** | `WindowWalker` + close/move reaction tested (`test_window_walker.py`); verify visually on Windows |
-| Character packs (original art, Ginger default) | **Pass** | `Tufan (Ginger)`, `Midnight (Tuxedo)`, `Cloud (Snow)` rendered & visually checked |
-| AI chat & push-to-talk voice commands | **Needs approval** | Intentionally **not** implemented yet; proposal included in Phase 8 report; off by default |
-| DB migrations, rotating logs, single-instance, corrupted DB recovery | **Pass** | `logging_setup.py`, `database.py`, `single_instance.py`, `test_qa_regressions.py` |
-| Start with Windows default **off** | **Pass** | Default `False` |
-| Privacy & no keys in code/Git history/build | **Pass** | `NO_SECRETS_FOUND`; DPAPI at rest; enhanced sanitizer |
-| Multi-monitor & 100–200% scaling & moved taskbar | **Needs my check** | Unit-tested clamping; verify visually across real displays |
-| 2-hour idle CPU/RAM run | **Needs my check** | Short 3.5s idle run measured: **2.01% CPU**, **51.3 MB RSS** |
-| Clean Windows PC test without Python | **Needs my check** | Portable PyInstaller build rebuilt (`build.bat`); test on clean PC |
-| Tag `v1.0.0` | **Pending your check** | Not tagged yet |
+| Offline English SAPI + optional online Azure `bn-BD-PradeepNeural` + strict region validation | **Pass (unit) / Needs live audio check** | `KNOWN_AZURE_REGIONS` allowlist blocks host injection (`test_step2_dnd_backup_deadlines.py`); SAPI/Azure mocked & unit-tested |
+| Speech bubbles, readable Bangla, long-text clamping | **Pass** | PlainText rendering, screen clamping & font-size slider tested; visually verify Nirmala UI on Windows |
+| Right-click menu & tray icon for every feature | **Pass** | `Crow now!`, grouped `Play` / `Productivity` / `Settings`, top-level `Mute`, `Hide`, `Quit` + tray recovery controls |
+| RPS, Guess My Number (1–100), 30s Catch Me | **Pass** | Win, lose, draw (RPS), invalid/boundary inputs, restart, close, Catch Me double-click safe handling |
+| Reminders (one-time/daily/weekly, snooze 5/10/30m), To-Do, Focus Stats, Deadlines | **Pass** | Safe SQLite schema migrations, Focus chart contrast, deadline 7/3/1/0-day nudges tested |
+| Water (60m), eye (20m), posture (45m) breaks + DND suppression | **Pass** | No pile-up during focus; AI replies, scheduler alerts, and update bubbles respect DND (`test_step4_p1_fixes.py`) |
+| 5 scrollable Settings tabs | **Pass** | `General`, `Sound`, `Focus & Alerts`, `Reminders`, `Extras & Backup` all wrapped in `QScrollArea` (`test_p3_occasions_outfits.py`) |
+| Secrets protection (`dpapi:` / explicit `plain:` fallback warning) & backup hygiene | **Pass** | DPAPI on win32; non-DPAPI fallback explicitly prefixed `plain:` + surfaced visibly in UI (`test_voice_cache_and_secrets.py`) |
+| Windows scripts (`run.bat`, `install.bat`, `uninstall.bat`) | **Pass (scripted sandbox) / Needs clean-PC check** | `uninstall.bat` self-relocation, `.tinytufan_install` identity guard, `N/Y` prompts; `run.bat` checks 64-bit Python 3.10–3.13 + pip |
+| GitHub Actions CI | **Blocked (OAuth scope)** | Ready workflow maintained in `docs/ci.yml.example`; pushing `.github/workflows/ci.yml` requires `workflow` OAuth scope (`gh auth refresh -s workflow`) |
+| Portable PyInstaller build & clean-PC check | **Needs my check** | Rebuild ZIP from fixed `main` after Step 9 approval and run manual clean-PC checklist |
+| Publish `v2.0.0` release | **Pending approval** | Held per user instructions until manual checks pass and user approves |

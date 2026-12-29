@@ -10,7 +10,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from tinytufan.storage.secrets import protect_secret, unprotect_secret
+from tinytufan.storage.secrets import is_secret_unprotected, protect_secret, unprotect_secret
+from tinytufan.voice.base import is_valid_azure_region
 
 WEEKDAY_NAMES: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 _WEEKDAY_TO_IDX = {name: i for i, name in enumerate(WEEKDAY_NAMES)}
@@ -88,7 +89,6 @@ class AppSettings:
     click_through: bool = False
     window_walking_enabled: bool = False
     skin: str = "deshi_rooster"        # Bangladeshi Deshi rooster (sole character)
-    outfit: str = "none"               # "none", "party_hat", "wizard_hat", "sunglasses", "bowtie", "scarf"
     festivals_enabled: bool = True
     eid_date: str = ""                 # Optional YYYY-MM-DD (lunar date varies by region)
     edge_climb_enabled: bool = False
@@ -112,6 +112,9 @@ class AppSettings:
     reduced_motion: bool = False       # Calms animations for comfort
     start_with_windows: bool = False
     is_upset: bool = False
+    study_last_pdf_path: str = ""      # Last PDF opened in dedicated Study Mode
+    study_reader_exe: str = ""         # Optional custom PDF reader exe for Study Mode
+    study_default_minutes: int = 0     # 0 = count up, 1..240 = countdown target
 
 
 @dataclass(frozen=True)
@@ -202,7 +205,11 @@ _INT_FIELDS = {
     "bubble_font_size",
     "last_x",
     "last_y",
+    "study_default_minutes",
 }
+
+
+_SECRET_FIELDS = ("azure_speech_key", "update_github_token", "gemini_api_key")
 
 
 class Storage:
@@ -213,6 +220,7 @@ class Storage:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.recovered_from_corruption = False
         self.repaired_settings: list[str] = []
+        self.unprotected_secrets: list[str] = []
         self._conn = self._open_and_init()
 
     def _open_and_init(self) -> sqlite3.Connection:
@@ -327,6 +335,7 @@ class Storage:
         defaults: dict[str, Any] = asdict(AppSettings())
         data: dict[str, Any] = dict(defaults)
         repaired: list[str] = []
+        unprotected: list[str] = []
         rows = self._conn.execute("SELECT key, value FROM settings").fetchall()
         for row in rows:
             key = row["key"]
@@ -345,7 +354,9 @@ class Storage:
                 except ValueError:
                     repaired.append(key)
                     logger.warning("Repaired invalid integer setting '%s' (value=%r)", key, raw)
-            elif key in ("azure_speech_key", "update_github_token", "gemini_api_key"):
+            elif key in _SECRET_FIELDS:
+                if is_secret_unprotected(raw):
+                    unprotected.append(key)
                 data[key] = unprotect_secret(raw)
             else:
                 data[key] = raw
@@ -366,6 +377,7 @@ class Storage:
             "todo_nudge_minutes": (5, 240),
             "pet_scale": (60, 180),
             "bubble_font_size": (8, 18),
+            "study_default_minutes": (0, 240),
         }
         for key, (lo, hi) in bounds.items():
             val = data[key]
@@ -382,8 +394,21 @@ class Storage:
         if data["skin"] != "deshi_rooster":
             data["skin"] = "deshi_rooster"
 
+        reg = str(data.get("azure_speech_region", "")).strip().lower()
+        if not is_valid_azure_region(reg):
+            data["azure_speech_region"] = ""
+            repaired.append("azure_speech_region")
+            logger.warning("Cleared unknown or invalid azure_speech_region setting.")
+        else:
+            data["azure_speech_region"] = reg
+
         self.repaired_settings = sorted(set(repaired))
+        self.unprotected_secrets = sorted(set(unprotected))
         return AppSettings(**data)
+
+    def has_unprotected_secrets(self) -> bool:
+        """Return True if any non-empty stored secret lacks DPAPI encryption."""
+        return bool(self.unprotected_secrets)
 
     def reset_settings_keep_data(self, keep_first_run_done: bool = True) -> AppSettings:
         """Reset preferences to defaults while preserving reminders, tasks, deadlines, and focus history."""
@@ -394,9 +419,13 @@ class Storage:
 
     def save_settings(self, settings: AppSettings) -> None:
         payload = asdict(settings)
-        payload["azure_speech_key"] = protect_secret(settings.azure_speech_key)
-        payload["update_github_token"] = protect_secret(settings.update_github_token)
-        payload["gemini_api_key"] = protect_secret(settings.gemini_api_key)
+        unprotected: list[str] = []
+        for field in _SECRET_FIELDS:
+            protected = protect_secret(str(getattr(settings, field, "")))
+            payload[field] = protected
+            if is_secret_unprotected(protected):
+                unprotected.append(field)
+        self.unprotected_secrets = sorted(set(unprotected))
         with self._conn:
             self._conn.executemany(
                 """

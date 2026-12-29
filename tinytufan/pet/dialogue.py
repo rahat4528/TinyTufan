@@ -83,12 +83,12 @@ POSTURE_BREAK_LINES = (
 )
 
 FEED_LINES = (
-    BilingualLine("Nom nom! Best fish treat ever!", "মজা করে খেলাম! দারুণ ট্রিট!"),
-    BilingualLine("Mmm, tasty! Thanks, buddy.", "ওয়াও, খুব মজার! ধন্যবাদ বন্ধু।"),
+    BilingualLine("Peck peck! Best grain ever!", "টুক টুক! দারুণ খাবার!"),
+    BilingualLine("Mmm, tasty seeds! Thanks, buddy.", "ওয়াও, খুব মজার দানা! ধন্যবাদ বন্ধু।"),
 )
 
 PET_LINES = (
-    BilingualLine("Purrr... right behind the ears!", "খুব আরাম লাগছে... কানের পেছনটায় দারুণ!"),
+    BilingualLine("Happy cluck... nice gentle feathers!", "খুব আরাম লাগছে... পালকে দারুণ!"),
     BilingualLine("Hey, that feels nice. More please!", "আহা, দারুণ লাগছে! আরও একটু আদর করো!"),
 )
 
@@ -100,17 +100,17 @@ WINDOW_FALL_LINES = (
 MOOD_LINES: dict[Mood, tuple[BilingualLine, ...]] = {
     Mood.HAPPY: (
         BilingualLine("Feeling awesome today!", "আজকে মনটা দারুণ ভালো!"),
-        BilingualLine("Good vibes only. Purring on the inside!", "দারুণ লাগছে! একদম খুশি খুশি।"),
+        BilingualLine("Good vibes only. Ready to crow!", "দারুণ লাগছে! একদম খুশি খুশি।"),
         BilingualLine("Life's good on this perch.", "এখানে বসে বেশ আরাম লাগছে!"),
     ),
     Mood.BORED: (
         BilingualLine("Kind of quiet over here... wanna play a game?", "এখানে বেশ বোরিং লাগছে... একটা গেম খেলবে নাকি?"),
-        BilingualLine("I've counted my whiskers twice already.", "আমি তো বসে বসে গোঁফও দুবার গুনে ফেললাম!"),
+        BilingualLine("I've counted my tail feathers twice already.", "আমি তো বসে বসে পালকও দুবার গুনে ফেললাম!"),
         BilingualLine("Anything fun happening? Just swinging my legs.", "নতুন কিছু হচ্ছে? আমি শুধু পা দোলাচ্ছি।"),
     ),
     Mood.SLEEPY: (
         BilingualLine("Yaaawn... my eyelids feel heavy.", "হাই... চোখ দুটো একদম জড়িয়ে আসছে।"),
-        BilingualLine("Maybe just a tiny catnap...", "একটু ছোট্ট ঘুম দিলে কেমন হয়..."),
+        BilingualLine("Maybe just a tiny roost...", "একটু ছোট্ট ঘুম দিলে কেমন হয়..."),
         BilingualLine("Getting late, huh? Rest up soon.", "বেশ রাত হলো তো, এবার একটু বিশ্রাম নাও।"),
     ),
     Mood.EXCITED: (

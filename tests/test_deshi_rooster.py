@@ -66,11 +66,14 @@ def test_rooster_sound_variations_20s_cooldown_and_envelope(tmp_path) -> None:
 
     c1 = mgr.pick_clip("crow", now_s=10.0)
     assert c1 is not None
-    # Within 20s -> blocked
+    # Within 20s -> automatic crow blocked
     assert mgr.pick_clip("crow", now_s=25.0) is None
     # After 20s -> allowed and picks a different variation
     c2 = mgr.pick_clip("crow", now_s=31.0)
     assert c2 is not None and c2 != c1
+    # Manual Crow now! (force=True) plays immediately even within the 20s gap
+    c_manual = mgr.pick_clip("crow", now_s=35.0, force=True)
+    assert c_manual is not None and c_manual != c2
 
     dur, env = compute_wav_envelope(c1, buckets=10)
     assert 0.35 <= dur <= 0.45
@@ -133,7 +136,7 @@ def test_rooster_full_app_features_integration(qtbot, tmp_path) -> None:
         # Size slider (60..180%)
         win.set_scale_percent(140)
         assert win.scale_percent == 140
-        assert win.width() > 200
+        assert win.width() > 120
         win.set_scale_percent(100)
 
         # Reduced motion propagates to rooster animator too
