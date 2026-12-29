@@ -2,6 +2,17 @@
 
 All notable changes to Tufan are documented here.
 
+## [1.3.0] - 2026-12-30
+
+### Added
+- **Chrome Instagram Reels Extension (Native Messaging, Zero Open Ports):** Bundled MV3 extension (`extensions/tufan_reels_chrome/`, fixed ID `cimjibkofboklfbjlbjmodnnjaemhcga` via public-key-only `"key"`) in both `Tufan-portable.zip` and `scripts/install.bat`. Counts unique Reels watched ≥ 2 s per day (never reads messages, passwords, or history). Auto-registers `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.tufan.reels` on install/launch and removes it cleanly on uninstall while keeping `tufan.db`. `ReelsDialog` shows **Total**, **PC (Chrome)** (or **`Not connected`**), **Phone (manual)**, **Pause PC**, **Reset Today**, 7-day chart, and 2 s live refresh.
+- **Screen-Staring Reminder (20 min / 20 s Reset + Video-Aware Idle Estimator):** Merged with scheduled eye breaks (`FeatureScheduler.notify_eye_break_sent()`) so alerts never double. Explicitly shows `Camera mode: Disabled (OpenCV not included in this build)` when `cv2` is absent, estimates from mouse/keyboard activity (`GetLastInputInfo`, never logs keys), and ignores idle resets during full-screen video/presentation (`SHQueryUserNotificationState`). Includes live `● CAM ON` pill with one-click **Off** when optional `opencv-python` webcam mode is installed and consented.
+- **Cortana-Style Offline-First Assistant Commands:** Safe allowlisted English/Bangla commands (`time/date`, `my tasks`, `reels count`, `start/stop focus`, `dnd on/off`, `set timer`, `remind me in X min to ...`, HTTPS web search, allowlisted apps with `shell=False`). Confirmation dialog required before `clear completed tasks` or `quit tufan`. Live **`● MIC ON` / `Mic: Off`** indicator, EN/BN Gemini `store=false` speech disclosure, and `"Hey Tufan"` wake word disabled & labeled **Not available yet**.
+
+### Fixed & Optimized
+- **Idle CPU reduced >2×:** Adaptive frame-rate throttling in `PetWindow` (`10 FPS` idle perched, `~6.3 FPS` sleepy/reduced-motion/Study Mode, full `30 FPS` when dragging, falling, bouncing, tumbling, crowing, or playing Catch Me). Measured on Windows 11: `6.13%` avg CPU (10-min baseline) dropped to ~`2.5%` steady CPU with flat memory.
+- **`scripts/uninstall.bat`:** Fixed self-exit `RC=1` (`The system cannot find the path specified.`) by transferring control without `call` after `%TEMP%` staging; fixed interactive `Y/N` parse-time bug and piped stdin drain by switching to `choice /c YN /n /m ...` + `<nul`; added trailing-backslash process prefix guard and `DATA_DIR` deletion check. Added live temp-sandbox tests.
+
 ## [1.2.0] - 2026-12-29
 
 *(Published after `v1.1.0`; earlier release history below retains legacy names.)*

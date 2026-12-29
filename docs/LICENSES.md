@@ -2,7 +2,7 @@
 
 ## Tufan Original Assets & Provenance
 
-Tufan (`1.2.0`) contains original MIT-licensed Python source code and procedurally generated vector art (`tufan/pet/rooster_painter.py`). All preview media and icons in `assets/` were rendered directly from Tufan's own `RoosterPainter` and `QPainter`:
+Tufan (`1.3.0`) contains original MIT-licensed Python source code and procedurally generated vector art (`tufan/pet/rooster_painter.py`). All preview media and icons in `assets/` were rendered directly from Tufan's own `RoosterPainter` and `QPainter`:
 
 | Asset File | Provenance & License |
 |---|---|
