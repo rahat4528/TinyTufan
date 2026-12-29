@@ -1,6 +1,6 @@
-# Tufan Audit (`1.2.0-rc.1`, Deshi Rooster)
+# Tufan Audit (`1.2.0`, Deshi Rooster)
 
-> Note: Code version is **`1.2.0-rc.1`** (`v1.2.0` is **not published yet**).
+> Note: Code version is **`1.2.0`**. See `MANUAL_CHECKLIST.md` for optional manual Windows / clean-PC checks.
 
 | Requirement | Status | Evidence / Notes |
 |---|---|---|
@@ -12,4 +12,4 @@
 | Dedicated Study Mode (external PDF reader guard + duration + `%PDF-` check + drag lock) | **Pass (unit/UI) / Needs live Windows PDF check** | Not an embedded reader; locks Tufan menus/dragging/hotkeys; caps auto-reopens; water/eye/posture break bubbles stay on unless DND |
 | Azure region allowlist & DPAPI `'plain:'` fallback warning | **Pass** | `KNOWN_AZURE_REGIONS` enforced on load/restore/URL; non-DPAPI fallback marked `plain:` + surfaced visibly |
 | GitHub Actions CI workflow | **Blocked (OAuth scope)** | Updated template at `docs/ci.yml.example`; pushing `.github/workflows/ci.yml` requires `gh auth refresh -s workflow` or web UI |
-| Publish `v1.2.0` release | **Pending approval** | Held until manual Windows checks pass |
+| Publish `v1.2.0` release | **Pass (user-approved)** | Published from merged `main` with `Tufan-portable.zip` (clean-PC & real-hardware checks noted in release body) |

@@ -1,6 +1,6 @@
-# Manual Windows Verification Checklist (`1.2.0-rc.1` → `v1.2.0`)
+# Manual Windows Verification Checklist (`v1.2.0`)
 
-Run through these checks on Windows 10/11 before publishing `v1.2.0`:
+Run through these checks on Windows 10/11 to verify your install:
 
 | # | Check | Steps | Expected Result |
 |---|---|---|---|

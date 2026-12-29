@@ -5,7 +5,7 @@ A compact, friendly Windows 10/11 desktop pet featuring **Tufan** — a Banglade
 ## Simple Install
 
 ### For Users (No Python, No Install Script)
-1. Download the latest **`Tufan-portable.zip`** from [Releases](https://github.com/rahat4528/Tufan/releases) *(note: `v1.2.0` is not published yet — until then, use the Developer steps below or run `.\scripts\build.bat` to generate `dist\Tufan-portable.zip`)*.
+1. Download **`Tufan-portable.zip`** from the latest [v1.2.0 Release](https://github.com/rahat4528/Tufan/releases/latest).
 2. Unzip it anywhere (even a folder path with spaces).
 3. Double-click **`Tufan\Tufan.exe`**.
 

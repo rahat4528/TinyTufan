@@ -2,9 +2,9 @@
 
 All notable changes to Tufan are documented here.
 
-## [1.2.0-rc.1] - 2026-12-29
+## [1.2.0] - 2026-12-29
 
-*(Aligns upcoming release tag to `v1.2.0` after published `v1.1.0`; earlier release history below retains legacy names.)*
+*(Published after `v1.1.0`; earlier release history below retains legacy names.)*
 
 ### Added
 - **Daily Instagram Reels Counter (manual + optional hotkey):** SQLite `reels_daily` table with midnight rollover, `+1`/`-1`/reset dialog & 7-day chart (`ReelsDialog`), `Productivity → +1 Instagram Reel / Reels Counter...`, optional `Ctrl+Alt+R` `RegisterHotKey`, once-per-day limit nudge, and backup/restore support (zero scraping, zero telemetry).
