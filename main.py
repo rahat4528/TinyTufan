@@ -38,6 +38,11 @@ def _report_fatal_startup_error(exc: BaseException) -> None:
 
 
 def _run() -> int:
+    if "--reels-native-host" in sys.argv[1:]:
+        from tufan.features.reels_native_host import run_native_host
+
+        return run_native_host()
+
     from tufan.app.bootstrap import main
 
     return main()

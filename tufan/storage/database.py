@@ -121,6 +121,8 @@ class AppSettings:
     reels_hotkey_enabled: bool = False # Optional RegisterHotKey (+1 Reel)
     reels_hotkey_combo: str = "Ctrl+Alt+R"
     reels_limit_alerted_date: str = "" # YYYY-MM-DD when limit nudge already fired
+    reels_paused: bool = False         # Pause automatic Chrome PC Reels counting
+    reels_last_heartbeat_iso: str = "" # Updated by Chrome native messaging host
     eye_tracking_enabled: bool = False # Opt-in local webcam stare alert (lazy opencv-python)
     eye_stare_seconds: int = 120       # 15..600 continuous seconds before gentle alert
     startup_briefing_mode: str = "off" # "off", "once", or "always" (Cortana-inspired briefing)
@@ -200,6 +202,7 @@ _BOOL_FIELDS = {
     "study_silence_health_breaks",
     "reels_counter_enabled",
     "reels_hotkey_enabled",
+    "reels_paused",
     "eye_tracking_enabled",
     "startup_briefing_toast",
 }
@@ -243,7 +246,7 @@ class Storage:
     def _open_and_init(self) -> sqlite3.Connection:
         conn: sqlite3.Connection | None = None
         try:
-            conn = sqlite3.connect(str(self.db_path))
+            conn = sqlite3.connect(str(self.db_path), timeout=5.0)
             conn.row_factory = sqlite3.Row
             self._init_schema(conn)
             return conn
@@ -351,7 +354,34 @@ class Storage:
                 CREATE TABLE IF NOT EXISTS reels_daily (
                     day TEXT PRIMARY KEY,
                     count INTEGER NOT NULL DEFAULT 0,
-                    updated_at TEXT NOT NULL
+                    updated_at TEXT NOT NULL,
+                    pc_count INTEGER NOT NULL DEFAULT 0,
+                    phone_count INTEGER NOT NULL DEFAULT 0
+                )
+                """
+            )
+            reel_cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(reels_daily)").fetchall()
+            }
+            if "pc_count" not in reel_cols:
+                conn.execute(
+                    "ALTER TABLE reels_daily ADD COLUMN pc_count INTEGER NOT NULL DEFAULT 0"
+                )
+            if "phone_count" not in reel_cols:
+                conn.execute(
+                    "ALTER TABLE reels_daily ADD COLUMN phone_count INTEGER NOT NULL DEFAULT 0"
+                )
+            # Backfill legacy total-only rows into phone_count (manual source) once.
+            conn.execute(
+                "UPDATE reels_daily SET phone_count = count WHERE pc_count = 0 AND phone_count = 0 AND count > 0"
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS reels_seen_ids (
+                    day TEXT NOT NULL,
+                    reel_id TEXT NOT NULL,
+                    PRIMARY KEY (day, reel_id)
                 )
                 """
             )
@@ -774,28 +804,116 @@ class Storage:
             return day.date().isoformat()
         return str(day).strip()[:10]
 
-    def get_reels_count(self, day: datetime | str | None = None) -> int:
+    def get_reels_breakdown(self, day: datetime | str | None = None) -> tuple[int, int, int]:
+        """Return (total, pc_count, phone_count) for the requested calendar day."""
         day_iso = self._norm_day_iso(day)
         row = self._conn.execute(
-            "SELECT count FROM reels_daily WHERE day = ?", (day_iso,)
+            "SELECT count, pc_count, phone_count FROM reels_daily WHERE day = ?",
+            (day_iso,),
         ).fetchone()
-        return int(row["count"]) if row is not None else 0
+        if row is None:
+            return 0, 0, 0
+        pc = max(0, int(row["pc_count"]))
+        phone = max(0, int(row["phone_count"]))
+        total = max(pc + phone, max(0, int(row["count"])))
+        return total, pc, phone
 
-    def adjust_reels_count(self, delta: int = 1, now: datetime | None = None) -> int:
+    def get_reels_count(self, day: datetime | str | None = None) -> int:
+        return self.get_reels_breakdown(day)[0]
+
+    def adjust_reels_count(
+        self,
+        delta: int = 1,
+        now: datetime | None = None,
+        source: str = "phone",
+    ) -> int:
         dt = now or datetime.now()
         day_iso = dt.date().isoformat()
         stamp = dt.isoformat(timespec="seconds")
-        cur = self.get_reels_count(day_iso)
-        updated = max(0, cur + int(delta))
+        _, pc, phone = self.get_reels_breakdown(day_iso)
+        if source == "pc":
+            pc = max(0, pc + int(delta))
+        else:
+            phone = max(0, phone + int(delta))
+        total = pc + phone
         with self._conn:
             self._conn.execute(
                 """
-                INSERT INTO reels_daily (day, count, updated_at) VALUES (?, ?, ?)
-                ON CONFLICT(day) DO UPDATE SET count = excluded.count, updated_at = excluded.updated_at
+                INSERT INTO reels_daily (day, count, updated_at, pc_count, phone_count)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(day) DO UPDATE SET
+                    count = excluded.count,
+                    updated_at = excluded.updated_at,
+                    pc_count = excluded.pc_count,
+                    phone_count = excluded.phone_count
                 """,
-                (day_iso, updated, stamp),
+                (day_iso, total, stamp, pc, phone),
             )
-        return updated
+        return total
+
+    def record_pc_reel(self, reel_id: str, now: datetime | None = None) -> tuple[bool, int]:
+        """Record a unique PC Chrome Reel ID for today; returns (was_new, new_total)."""
+        clean_id = str(reel_id).strip()
+        if not clean_id:
+            return False, self.get_reels_count(now)
+        dt = now or datetime.now()
+        day_iso = dt.date().isoformat()
+        stamp = dt.isoformat(timespec="seconds")
+        with self._conn:
+            cur = self._conn.execute(
+                "INSERT OR IGNORE INTO reels_seen_ids (day, reel_id) VALUES (?, ?)",
+                (day_iso, clean_id),
+            )
+            if cur.rowcount == 0:
+                return False, self.get_reels_count(day_iso)
+            _, pc, phone = self.get_reels_breakdown(day_iso)
+            pc += 1
+            total = pc + phone
+            self._conn.execute(
+                """
+                INSERT INTO reels_daily (day, count, updated_at, pc_count, phone_count)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(day) DO UPDATE SET
+                    count = excluded.count,
+                    updated_at = excluded.updated_at,
+                    pc_count = excluded.pc_count,
+                    phone_count = excluded.phone_count
+                """,
+                (day_iso, total, stamp, pc, phone),
+            )
+        return True, total
+
+    def record_reels_heartbeat(self, now: datetime | None = None) -> None:
+        stamp = (now or datetime.now()).isoformat(timespec="seconds")
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO settings (key, value) VALUES ('reels_last_heartbeat_iso', ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                (stamp,),
+            )
+
+    def get_reels_heartbeat_iso(self) -> str:
+        row = self._conn.execute(
+            "SELECT value FROM settings WHERE key = 'reels_last_heartbeat_iso'"
+        ).fetchone()
+        return str(row["value"]).strip() if row is not None else ""
+
+    def is_reels_extension_connected(
+        self,
+        now: datetime | None = None,
+        stale_seconds: float = 90.0,
+    ) -> bool:
+        raw = self.get_reels_heartbeat_iso()
+        if not raw:
+            return False
+        try:
+            last = datetime.fromisoformat(raw)
+        except ValueError:
+            return False
+        ref = now or datetime.now()
+        return abs((ref - last).total_seconds()) <= stale_seconds
 
     def reset_reels_count(self, day: datetime | str | None = None, now: datetime | None = None) -> None:
         dt = now or datetime.now()
@@ -804,29 +922,57 @@ class Storage:
         with self._conn:
             self._conn.execute(
                 """
-                INSERT INTO reels_daily (day, count, updated_at) VALUES (?, 0, ?)
-                ON CONFLICT(day) DO UPDATE SET count = 0, updated_at = excluded.updated_at
+                INSERT INTO reels_daily (day, count, updated_at, pc_count, phone_count)
+                VALUES (?, 0, ?, 0, 0)
+                ON CONFLICT(day) DO UPDATE SET
+                    count = 0,
+                    updated_at = excluded.updated_at,
+                    pc_count = 0,
+                    phone_count = 0
                 """,
                 (day_iso, stamp),
             )
+            self._conn.execute("DELETE FROM reels_seen_ids WHERE day = ?", (day_iso,))
 
-    def list_reels_daily(self, days: int = 7, today: datetime | None = None) -> list[tuple[str, int]]:
-        """Return [(YYYY-MM-DD, count), ...] for the last ``days`` days ending today."""
+    def list_reels_daily_breakdown(
+        self,
+        days: int = 7,
+        today: datetime | None = None,
+    ) -> list[tuple[str, int, int, int]]:
+        """Return [(YYYY-MM-DD, total, pc_count, phone_count), ...] ending today."""
         end_date = (today or datetime.now()).date()
-        totals = {(end_date - timedelta(days=i)).isoformat(): 0 for i in range(days - 1, -1, -1)}
-        rows = self._conn.execute("SELECT day, count FROM reels_daily").fetchall()
+        totals: dict[str, tuple[int, int, int]] = {
+            (end_date - timedelta(days=i)).isoformat(): (0, 0, 0)
+            for i in range(days - 1, -1, -1)
+        }
+        rows = self._conn.execute(
+            "SELECT day, count, pc_count, phone_count FROM reels_daily"
+        ).fetchall()
         for r in rows:
             day_key = str(r["day"])[:10]
             if day_key in totals:
-                totals[day_key] = max(0, int(r["count"]))
-        return list(totals.items())
+                pc = max(0, int(r["pc_count"]))
+                phone = max(0, int(r["phone_count"]))
+                total = max(pc + phone, max(0, int(r["count"])))
+                totals[day_key] = (total, pc, phone)
+        return [(d, vals[0], vals[1], vals[2]) for d, vals in totals.items()]
+
+    def list_reels_daily(self, days: int = 7, today: datetime | None = None) -> list[tuple[str, int]]:
+        """Return [(YYYY-MM-DD, total), ...] for the last ``days`` days ending today."""
+        return [(d, tot) for d, tot, _pc, _ph in self.list_reels_daily_breakdown(days=days, today=today)]
 
     def list_all_reels_daily(self) -> list[dict[str, Any]]:
         rows = self._conn.execute(
-            "SELECT day, count, updated_at FROM reels_daily ORDER BY day ASC"
+            "SELECT day, count, updated_at, pc_count, phone_count FROM reels_daily ORDER BY day ASC"
         ).fetchall()
         return [
-            {"day": str(r["day"]), "count": max(0, int(r["count"])), "updated_at": str(r["updated_at"])}
+            {
+                "day": str(r["day"]),
+                "count": max(0, int(r["count"])),
+                "pc_count": max(0, int(r["pc_count"])),
+                "phone_count": max(0, int(r["phone_count"])),
+                "updated_at": str(r["updated_at"]),
+            }
             for r in rows
         ]
 
@@ -893,14 +1039,27 @@ class Storage:
                     day_iso = str(rd.get("day", "")).strip()[:10]
                     if not day_iso:
                         continue
+                    pc = max(0, int(rd.get("pc_count", 0)))
+                    phone = max(0, int(rd.get("phone_count", 0)))
+                    raw_cnt = max(0, int(rd.get("count", 0)))
+                    if pc == 0 and phone == 0 and raw_cnt > 0:
+                        phone = raw_cnt
+                    total = pc + phone
                     self._conn.execute(
                         """
-                        INSERT INTO reels_daily (day, count, updated_at) VALUES (?, ?, ?)
-                        ON CONFLICT(day) DO UPDATE SET count = excluded.count, updated_at = excluded.updated_at
+                        INSERT INTO reels_daily (day, count, updated_at, pc_count, phone_count)
+                        VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT(day) DO UPDATE SET
+                            count = excluded.count,
+                            updated_at = excluded.updated_at,
+                            pc_count = excluded.pc_count,
+                            phone_count = excluded.phone_count
                         """,
                         (
                             day_iso,
-                            max(0, int(rd.get("count", 0))),
+                            total,
                             str(rd.get("updated_at", "")),
+                            pc,
+                            phone,
                         ),
                     )
