@@ -1146,8 +1146,18 @@ def main(argv: list[str] | None = None) -> int:
                     )
                 )
             elif ev.kind == "battery_low":
-                say(pick_line(BATTERY_LOW_LINES, rng), rooster_sound="alarm")
+                if study_ctrl.active:
+                    if not dnd_now():
+                        bubble.show_message(
+                            select_display_text(pick_line(BATTERY_LOW_LINES, rng), settings.language),
+                            window.frameGeometry(),
+                            7000,
+                        )
+                else:
+                    say(pick_line(BATTERY_LOW_LINES, rng), rooster_sound="alarm")
             elif ev.kind == "battery_full":
+                if study_ctrl.active:
+                    continue
                 say(pick_line(BATTERY_FULL_LINES, rng), rooster_sound="crow")
             elif ev.kind == "app_comment":
                 if study_ctrl.active:

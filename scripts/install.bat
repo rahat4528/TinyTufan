@@ -60,6 +60,11 @@ if errorlevel 1 (
 )
 if exist "%SOURCE_DIR%\rooster-sounds" (
     robocopy "%SOURCE_DIR%\rooster-sounds" "%INSTALL_DIR%\rooster-sounds" /E /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
+    if errorlevel 8 (
+        echo [Tufan] Failed to copy rooster-sounds into "%INSTALL_DIR%\rooster-sounds".
+        if "%AUTO_YES%"=="0" pause
+        exit /b 1
+    )
 )
 
 :verify_exe

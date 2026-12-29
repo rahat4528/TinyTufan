@@ -92,6 +92,10 @@ if not exist "dist\Tufan\Tufan.exe" (
 
 if exist "rooster-sounds" (
     robocopy "rooster-sounds" "dist\Tufan\rooster-sounds" /E /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
+    if errorlevel 8 (
+        echo [Tufan] Failed to copy rooster-sounds into dist\Tufan\rooster-sounds.
+        exit /b 1
+    )
 )
 
 echo [4/4] Packaging dist\Tufan-portable.zip...
