@@ -429,6 +429,7 @@ class StudyModeController:
     REOPEN_COOLDOWN_S = 3.0
     MAX_REOPENS_BEFORE_PROMPT = 3
     REOPEN_WINDOW_S = 60.0
+    MAX_DURATION_MINUTES = 240
 
     def __init__(
         self,
@@ -494,7 +495,7 @@ class StudyModeController:
         self._allowing_dialog = False
         self._reattach_prompted = False
         self._reopen_times = []
-        self.target_duration_minutes = max(0, min(240, int(duration_minutes)))
+        self.target_duration_minutes = max(0, min(self.MAX_DURATION_MINUTES, int(duration_minutes)))
         self._target_end_seconds = float(self.target_duration_minutes * 60)
         self._target_prompted = False
         self.refocus_count = 0
@@ -523,7 +524,7 @@ class StudyModeController:
         self._allowing_dialog = False
         self._reattach_prompted = False
         self._reopen_times = []
-        self.target_duration_minutes = max(0, min(240, int(duration_minutes)))
+        self.target_duration_minutes = max(0, min(self.MAX_DURATION_MINUTES, int(duration_minutes)))
         self._target_end_seconds = float(self.target_duration_minutes * 60)
         self._target_prompted = False
         self.refocus_count = 0
@@ -671,14 +672,30 @@ class StudyModeController:
             return True
         return False
 
-    def extend_target_minutes(self, extra_minutes: int = 15) -> None:
+    def can_extend_target(self) -> bool:
+        """Return True when the active countdown can be extended below MAX_DURATION_MINUTES."""
         if not self._active:
-            return
-        extra_s = float(max(1, int(extra_minutes)) * 60)
+            return False
+        max_s = float(self.MAX_DURATION_MINUTES * 60)
+        return max(self._target_end_seconds, self.elapsed_seconds()) < max_s
+
+    def extend_target_minutes(self, extra_minutes: int = 15) -> bool:
+        """Extend the active countdown up to MAX_DURATION_MINUTES.
+
+        Returns False without re-arming the prompt if already at or past the cap,
+        preventing an immediate re-prompt loop at 240 minutes.
+        """
+        if not self._active:
+            return False
+        max_s = float(self.MAX_DURATION_MINUTES * 60)
         base_s = max(self._target_end_seconds, self.elapsed_seconds())
-        self._target_end_seconds = min(240.0 * 60.0, base_s + extra_s)
+        if base_s >= max_s:
+            return False
+        extra_s = float(max(1, int(extra_minutes)) * 60)
+        self._target_end_seconds = min(max_s, base_s + extra_s)
         self.target_duration_minutes = int(round(self._target_end_seconds / 60.0))
         self._target_prompted = False
+        return True
 
     def clear_target_duration(self) -> None:
         self.target_duration_minutes = 0

@@ -405,6 +405,7 @@ def prompt_study_target_reached(
     parent: QWidget | None,
     target_minutes: int,
     dark_mode: bool = False,
+    can_extend: bool = True,
 ) -> str:
     """Prompt when the Study Mode countdown finishes: returns 'exit', 'extend', or 'continue'."""
     box = QMessageBox(parent)
@@ -412,19 +413,22 @@ def prompt_study_target_reached(
     box.setWindowFlags(box.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
     box.setStyleSheet(dialog_stylesheet(dark_mode))
     box.setFont(choose_bilingual_font(9))
-    box.setText(
+    msg = (
         f"You finished your {target_minutes}-minute study target!\n\n"
         "What would you like to do next?"
     )
+    if not can_extend:
+        msg += "\n(Maximum 240-minute countdown reached — choose Keep Studying for no limit.)"
+    box.setText(msg)
     exit_btn = box.addButton("Take a Break / Exit", QMessageBox.ButtonRole.AcceptRole)
-    extend_btn = box.addButton("+15 min", QMessageBox.ButtonRole.ActionRole)
+    extend_btn = box.addButton("+15 min", QMessageBox.ButtonRole.ActionRole) if can_extend else None
     keep_btn = box.addButton("Keep Studying (no limit)", QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(exit_btn)
     box.exec()
     clicked = box.clickedButton()
     if clicked is exit_btn:
         return "exit"
-    if clicked is extend_btn:
+    if extend_btn is not None and clicked is extend_btn:
         return "extend"
     if clicked is keep_btn:
         return "continue"

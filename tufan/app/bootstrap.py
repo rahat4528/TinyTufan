@@ -844,13 +844,17 @@ def main(argv: list[str] | None = None) -> int:
             target_mins = study_ctrl.target_duration_minutes
             study_ctrl.allow_own_dialog(True)
             try:
-                choice = prompt_study_target_reached(study_bar, target_mins, dark_mode=settings.dark_mode)
+                choice = prompt_study_target_reached(
+                    study_bar,
+                    target_mins,
+                    dark_mode=settings.dark_mode,
+                    can_extend=study_ctrl.can_extend_target(),
+                )
             finally:
                 study_ctrl.allow_own_dialog(False)
             if choice == "exit":
                 _complete_exit_study_mode()
-            elif choice == "extend":
-                study_ctrl.extend_target_minutes(15)
+            elif choice == "extend" and study_ctrl.extend_target_minutes(15):
                 study_bar.set_elapsed(
                     study_ctrl.elapsed_seconds(),
                     study_ctrl.refocus_count,

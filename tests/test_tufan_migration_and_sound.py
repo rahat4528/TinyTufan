@@ -72,6 +72,46 @@ def test_migrate_legacy_data_preserves_db_dpapi_keys_wavs_and_original(tmp_path:
         migrated.close()
 
 
+def test_migrate_legacy_data_backfills_missing_assets_when_db_exists(tmp_path: Path) -> None:
+    old_dir = tmp_path / "TinyTufan"
+    new_dir = tmp_path / "Tufan"
+    old_dir.mkdir(parents=True)
+    new_dir.mkdir(parents=True)
+
+    # Pre-create distinct DB and one sound in target (simulating partial migration)
+    old_store = Storage(old_dir / "tinytufan.db")
+    old_store.save_settings(AppSettings(language="bn"))
+    old_store.close()
+    new_store = Storage(new_dir / "tufan.db")
+    new_store.save_settings(AppSettings(language="en"))
+    new_store.close()
+
+    (old_dir / "rooster-sounds").mkdir()
+    (old_dir / "rooster-sounds" / "custom_crow.wav").write_bytes(b"OLD_CUSTOM")
+    (old_dir / "rooster-sounds" / "shared.wav").write_bytes(b"OLD_SHARED")
+    (new_dir / "rooster-sounds").mkdir()
+    (new_dir / "rooster-sounds" / "shared.wav").write_bytes(b"NEW_SHARED")
+    (old_dir / "rooster-photo.png").write_bytes(b"OLD_PHOTO")
+
+    # Backfills missing photo and custom WAV without overwriting existing DB or sound
+    assert migrate_legacy_data(new_dir=new_dir, old_dir=old_dir) is True
+    assert (new_dir / "rooster-photo.png").read_bytes() == b"OLD_PHOTO"
+    assert (new_dir / "rooster-sounds" / "custom_crow.wav").read_bytes() == b"OLD_CUSTOM"
+    assert (new_dir / "rooster-sounds" / "shared.wav").read_bytes() == b"NEW_SHARED"
+
+    check_store = Storage(new_dir / "tufan.db")
+    try:
+        assert check_store.load_settings().language == "en"
+    finally:
+        check_store.close()
+
+    # Subsequent calls return False and do not resurrect deleted files
+    assert migrate_legacy_data(new_dir=new_dir, old_dir=old_dir) is False
+    (new_dir / "rooster-photo.png").unlink()
+    assert migrate_legacy_data(new_dir=new_dir, old_dir=old_dir) is False
+    assert not (new_dir / "rooster-photo.png").exists()
+
+
 def test_backup_accepts_legacy_tinytufan_format() -> None:
     payload = {
         "format": "tinytufan-backup",
