@@ -34,8 +34,8 @@ cd TinyTufan
 ## Real Rooster Sounds & Optional Real Photo
 
 - **Real WAV sounds (zero synthetic/AI/cartoon imitations):**
-  Open **Settings → Sound → Open rooster-sounds Folder** and drop your own licensed WAV files:
-  - `crow_1.wav` .. `crow_5.wav` (≥20 s cooldown, beak syncs to waveform!)
+  Includes 5 **Public Domain** starter real rooster/chicken WAV recordings (`crow_1..2.wav`, `cluck_1..2.wav`, `alarm_1.wav` from Wikimedia Commons / PDSounds; not confirmed as Bangladeshi Deshi breed). Open **Settings → Sound → Open rooster-sounds Folder** anytime to replace them with your own recordings:
+  - `crow_1.wav` .. `crow_5.wav` (≥20 s automatic cooldown; **`Crow now!`** plays immediately; beak syncs to waveform!)
   - `cluck_1.wav` .. `cluck_2.wav`
   - `alarm_1.wav` .. `alarm_2.wav`
 - **Optional real photo:** Drop a transparent PNG named **`rooster-photo.png`** into `%APPDATA%\TinyTufan\` (or `assets\`) to display your own real Deshi rooster photograph with gentle breathing movement.

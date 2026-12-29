@@ -112,10 +112,10 @@ class RoosterSoundManager:
     def has_real_crow_recordings(self) -> bool:
         return bool(self.list_clips("crow"))
 
-    def pick_clip(self, kind: str, now_s: float) -> Path | None:
+    def pick_clip(self, kind: str, now_s: float, force: bool = False) -> Path | None:
         """Choose a varied clip while respecting the 20s minimum crow interval."""
         k = kind.strip().lower()
-        if k == "crow" and (now_s - self._last_crow_time) < self.MIN_CROW_INTERVAL_S:
+        if not force and k == "crow" and (now_s - self._last_crow_time) < self.MIN_CROW_INTERVAL_S:
             return None
         clips = self.list_clips(k)
         if not clips:
@@ -148,6 +148,7 @@ class RoosterSoundManager:
             return False
         play_path = wav_path
         if vol < 100:
+            self.stop()
             try:
                 scaled = scale_pcm_wav_volume(wav_path.read_bytes(), vol)
                 tmp_path = Path(tempfile.gettempdir()) / "tinytufan_rooster_play.wav"

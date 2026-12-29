@@ -90,5 +90,9 @@ if not exist "dist\TinyTufan\TinyTufan.exe" (
     exit /b 1
 )
 
+if exist "rooster-sounds" (
+    robocopy "rooster-sounds" "dist\TinyTufan\rooster-sounds" /E /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
+)
+
 echo [TinyTufan] Build succeeded: dist\TinyTufan\TinyTufan.exe
 exit /b 0

@@ -228,10 +228,10 @@ class PetWindow(QWidget):
             self.update()
 
     def trigger_rooster_crow(self) -> bool:
-        """Start a beak-synced crow animation (plays real WAV only if present in rooster-sounds/)."""
-        return self.trigger_rooster_sound("crow") is not None or self._skin == ROOSTER_SKIN_ID
+        """Start a beak-synced manual crow immediately (bypasses automatic 20s gap)."""
+        return self.trigger_rooster_sound("crow", force=True) is not None or self._skin == ROOSTER_SKIN_ID
 
-    def trigger_rooster_sound(self, kind: str) -> str | None:
+    def trigger_rooster_sound(self, kind: str, force: bool = False) -> str | None:
         """Play a real rooster WAV ('crow', 'cluck', or 'alarm') and animate if applicable.
 
         Returns a one-time missing-files notice string if no real recording exists, else None.
@@ -243,7 +243,7 @@ class PetWindow(QWidget):
         if k not in ("crow", "cluck", "alarm"):
             k = "cluck"
         now = self._clock()
-        clip = None if self._dnd else self._rooster_sounds.pick_clip(k, now)
+        clip = None if self._dnd else self._rooster_sounds.pick_clip(k, now, force=force)
         if clip is not None:
             dur, _env = self._rooster_sounds.get_envelope(clip)
             self._rooster_sounds.play_async(clip, muted=self._muted, volume=self._volume)

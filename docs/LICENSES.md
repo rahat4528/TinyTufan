@@ -12,8 +12,8 @@ TinyTufan (`2.0.0-rc.1`, user-facing name: **Tufan**) contains original MIT-lice
 | `assets/deshi_rooster_bangla_bubble.png` | Procedurally generated UI/bubble preview rendered with `RoosterPainter` (MIT) |
 | `assets/deshi_rooster_comparison.png` | Procedurally generated scale guide rendered with `QPainter` (MIT) |
 
-- **No external sprites, third-party animal graphics, or synthetic/AI rooster audio** are bundled.
-- Optional user-supplied recordings in `rooster-sounds/` (`crow_*.wav`, `cluck_*.wav`, `alarm_*.wav`) and optional `rooster-photo.png` are **bring-your-own** files provided locally by the user.
+- **No external sprites or synthetic/AI rooster audio** are bundled.
+- Starter real field recordings bundled in `rooster-sounds/` (`crow_1.wav`, `crow_2.wav`, `cluck_1.wav`, `cluck_2.wav`, `alarm_1.wav`) are **Public domain** real recordings sourced from Wikimedia Commons / PDSounds (see [rooster-sounds/README.md](../rooster-sounds/README.md); not confirmed as Bangladeshi Deshi breed). Users may drop their own recordings or `rooster-photo.png` locally to override them.
 
 ## Runtime & Build Dependencies
 

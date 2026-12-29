@@ -1,17 +1,20 @@
 # Rooster Sounds (`rooster-sounds/`)
 
-TinyTufan **never** generates synthetic, AI, human, or cartoon rooster imitations.
+Tufan **never** generates synthetic, AI, human, or cartoon rooster imitations.
 
-To hear a real Bangladeshi Deshi rooster (**দেশি মোরগ**) crow, cluck, and alarm, drop **your own real WAV recordings** (16-bit PCM `.wav`, trimmed noise, balanced volume) into this folder:
+## Included Starter Real Recordings (Public Domain)
 
-- **Crow variations (3–5 recommended, spaced ≥20 seconds apart):**
-  - `crow_1.wav`, `crow_2.wav`, `crow_3.wav`, `crow_4.wav`, `crow_5.wav`
-- **Cluck variations:**
-  - `cluck_1.wav`, `cluck_2.wav`
-- **Alarm variations:**
-  - `alarm_1.wav`, `alarm_2.wav`
+The 5 starter `.wav` files bundled here are **real chicken/rooster field recordings** converted to 16-bit PCM mono (`22050 Hz`), trimmed, and peak-normalized (`-2 dB`):
 
-### Notes
-- No real Deshi rooster recordings were found in this workspace yet, so the rooster runs **silently with full beak-synchronized crowing animation** until you add your WAV files.
-- If using downloaded recordings, verify the license (e.g., CC0 or CC-BY with attribution) and note whether the recording is confirmed from a Bangladeshi Deshi rooster.
+| Local File | Source File (Wikimedia Commons / PDSounds) | License | Note |
+|---|---|---|---|
+| `crow_1.wav` | `Medium rooster crowing.ogg` (artist: `alys`) | Public domain | Real rooster crow (not confirmed as Bangladeshi Deshi breed) |
+| `crow_2.wav` | `Small rooster crowing.ogg` (artist: `alys`) | Public domain | Real rooster crow (not confirmed as Bangladeshi Deshi breed) |
+| `cluck_1.wav` | `Chickens demanding food.ogg` | Public domain | Real chicken clucking |
+| `cluck_2.wav` | `Hens leaving coop.ogg` | Public domain | Real chicken clucking |
+| `alarm_1.wav` | `Hen announcing shes lain an egg.ogg` | Public domain | Real chicken alarm/cackle |
+
+> **Important:** I could not confirm these public-domain recordings are from a Bangladeshi **Deshi rooster (দেশি মোরগ)**. To replace them with your own Deshi rooster recordings, drop `crow_1..5.wav`, `cluck_1..2.wav`, and `alarm_1..2.wav` (16-bit PCM `.wav`) into this folder or `%APPDATA%\TinyTufan\rooster-sounds\`.
+
 - Beak opening automatically follows the real WAV amplitude envelope while a crow clip plays.
+- Automatic crows respect a ≥20-second cooldown; clicking **`Crow now!`** plays immediately.

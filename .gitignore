@@ -35,7 +35,12 @@ Thumbs.db
 desktop.ini
 *.log
 
-# Personal photos and user-supplied licensed rooster audio
+# Personal photos and extra user-supplied rooster audio
 rooster-photo.png
 assets/rooster-photo.png
 rooster-sounds/*.wav
+!rooster-sounds/crow_1.wav
+!rooster-sounds/crow_2.wav
+!rooster-sounds/cluck_1.wav
+!rooster-sounds/cluck_2.wav
+!rooster-sounds/alarm_1.wav
