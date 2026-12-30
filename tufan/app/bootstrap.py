@@ -23,6 +23,7 @@ from tufan.features.dnd import is_dnd_active
 from tufan.features.reels import (
     build_reels_limit_line,
     build_reels_status_line,
+    check_existing_reels_limit,
     increment_and_check_limit,
 )
 from tufan.features.scheduler import FeatureScheduler
@@ -518,23 +519,35 @@ def main(argv: list[str] | None = None) -> int:
             storage,
             daily_limit=settings.reels_daily_limit,
             hotkey_hint=hint,
+            paused=settings.reels_paused,
             parent=window,
             dark_mode=settings.dark_mode,
         )
+
+        def on_reels_pause(paused: bool) -> None:
+            settings.reels_paused = bool(paused)
+            storage.save_settings(settings)
+
+        dlg.pause_toggled.connect(on_reels_pause)
         open_dialogs["reels"] = dlg
         bring_dialog_to_front(dlg)
 
     def on_reels_increment() -> None:
         if study_ctrl.active or not settings.reels_counter_enabled:
             return
-        count, hit_limit = increment_and_check_limit(storage, settings)
+        count, hit_limit = increment_and_check_limit(storage, settings, source="phone")
+        total, pc, phone = storage.get_reels_breakdown()
+        connected = storage.is_reels_extension_connected()
         reels_dlg = open_dialogs.get("reels")
         if isinstance(reels_dlg, ReelsDialog) and reels_dlg.isVisible():
             reels_dlg.refresh()
         if hit_limit:
             say(build_reels_limit_line(count, settings.reels_daily_limit), duration_ms=7000, rooster_sound="cluck")
         else:
-            say(build_reels_status_line(count, settings.reels_daily_limit), duration_ms=4000)
+            say(
+                build_reels_status_line(total, settings.reels_daily_limit, pc, phone, connected=connected),
+                duration_ms=4000,
+            )
 
     def sync_reels_hotkey(notify_on_fail: bool = False) -> None:
         if settings.reels_counter_enabled and settings.reels_hotkey_enabled and settings.reels_hotkey_combo.strip():
@@ -1186,6 +1199,9 @@ def main(argv: list[str] | None = None) -> int:
             open_todo_count=open_todos,
         )
         if not cur_dnd and not study_ctrl.active:
+            rc_total, rc_hit = check_existing_reels_limit(storage, settings)
+            if rc_hit:
+                say(build_reels_limit_line(rc_total, settings.reels_daily_limit), duration_ms=7000, rooster_sound="cluck")
             if is_summary_due(settings):
                 from datetime import date as _date
 
