@@ -7,8 +7,11 @@ cookies, captions, or arbitrary commands.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
+import shutil
 import struct
 import sys
 from datetime import datetime
@@ -18,9 +21,17 @@ from typing import BinaryIO
 from tufan.storage.database import Storage, default_data_dir
 
 HOST_NAME = "com.tufan.reels"
+FIXED_CHROME_EXTENSION_ID = "cimjibkofboklfbjlbjmodnnjaemhcga"
 MAX_MESSAGE_BYTES = 64 * 1024
 _REEL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{3,40}$")
 _EXT_ID_RE = re.compile(r"^[a-p]{32}$")
+
+
+def derive_extension_id_from_key(pubkey_b64: str) -> str:
+    """Derive Chrome's 32-char extension ID from a base64 SPKI public key."""
+    der = base64.b64decode(pubkey_b64.strip())
+    digest = hashlib.sha256(der).hexdigest()[:32]
+    return "".join(chr(ord("a") + int(ch, 16)) for ch in digest)
 
 
 def read_native_message(stream: BinaryIO) -> dict | None:
@@ -168,3 +179,36 @@ def register_chrome_native_host(manifest_path: Path) -> bool:
         return True
     except OSError:
         return False
+
+
+def register_default_chrome_native_host(
+    target_exe: Path | None = None,
+    output_dir: Path | None = None,
+) -> tuple[bool, Path]:
+    """Write manifest using the fixed Chrome extension ID and register it in HKCU."""
+    manifest = write_native_host_manifest(
+        FIXED_CHROME_EXTENSION_ID,
+        target_exe=target_exe,
+        output_dir=output_dir,
+    )
+    return register_chrome_native_host(manifest), manifest
+
+
+def unregister_chrome_native_host(output_dir: Path | None = None) -> bool:
+    """Remove Chrome native messaging HKCU registration and wrapper/manifest folder."""
+    removed_key = True
+    if sys.platform == "win32":
+        import winreg
+
+        key_path = rf"Software\Google\Chrome\NativeMessagingHosts\{HOST_NAME}"
+        try:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key_path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            removed_key = False
+
+    out_dir = output_dir if output_dir is not None else (default_data_dir() / "native_host")
+    if out_dir.exists():
+        shutil.rmtree(out_dir, ignore_errors=True)
+    return removed_key

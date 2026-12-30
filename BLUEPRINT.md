@@ -1,7 +1,7 @@
 # Tufan Blueprint
 
 ## 1. Role and Status
-Lead developer, UI/UX designer, and tester. Approved specification updated for **Tufan (`1.2.0`)**.
+Lead developer, UI/UX designer, and tester. Approved specification updated for **Tufan (`1.3.0`)**.
 
 ## 2. Product
 A playful, polished Python desktop companion for Windows featuring a realistic animated **Bangladeshi Deshi Rooster (দেশি মোরগ)** with real rooster WAV sound support and bilingual English/Bangla text bubbles.

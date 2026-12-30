@@ -24,24 +24,28 @@ def test_batch_scripts_contain_required_safety_guards() -> None:
         assert "struct.calcsize('P')*8 == 64" in txt
         assert "-m pip --version" in txt
 
-    # build.bat creates Tufan.exe, copies rooster-sounds, and creates Tufan-portable.zip
+    # build.bat creates Tufan.exe, copies rooster-sounds + Chrome extension, creates Tufan-portable.zip
     assert "--name Tufan" in build_txt
     assert "assets\\tufan.ico" in build_txt
     assert "Tufan-portable.zip" in build_txt
     assert "rooster-sounds" in build_txt
+    assert "tufan_reels_chrome" in build_txt
     assert 'cd /d "%~dp0.."' in build_txt
 
-    # install.bat requires verified runtime files, mirrors _internal, stamps .tufan_install
+    # install.bat requires verified runtime files, mirrors _internal, copies extension, auto-registers host
     assert "Tufan.exe" in inst_txt and "_internal" in inst_txt
     assert "/MIR" in inst_txt
     assert ".tufan_install" in inst_txt
+    assert "tufan_reels_chrome" in inst_txt
+    assert "--register-reels-host" in inst_txt
     assert "StartsWith($d1" in inst_txt
     assert 'cd /d "%SCRIPT_DIR%\\.."' in inst_txt
 
-    # uninstall.bat self-relocates, requires valid .tufan_install content, prompts first, exits %RC%
+    # uninstall.bat self-relocates, requires valid .tufan_install content, cleans native host, prompts first, exits %RC%
     assert "--from-temp" in uninst_txt
     assert ".tufan_install" in uninst_txt
     assert "choice /c YN" in uninst_txt
+    assert "com.tufan.reels" in uninst_txt
     assert "call \"%TMP_BAT%\"" not in uninst_txt
     assert "exit /b %RC%" in uninst_txt
 

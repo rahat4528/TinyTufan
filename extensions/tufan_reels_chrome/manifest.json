@@ -2,6 +2,7 @@
   "manifest_version": 3,
   "name": "Tufan Instagram Reels Counter",
   "version": "1.3.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx2ijmJg92PSG8wBbQFxM/EiqRCBQFzq8KB1jLIxP3GZ87cahYAonm8JWO1oIRd1PRYLruoUkyzNCZRgU8OZNkltSi5X1NWMEdsz6J8LH2AftvCF6p9r5ZpZ+hGmjXDwjYQNDYmekli7wu9qllc6M9Vs9DsIJotuCtLfs0FtOmQ8+i6ATJlOUAZKpolCfereGw1wil+RHrhuBgNCYa6D0nvV8PRLfG/aXMpMK0V+BrrILZSA0qJozU+YrOlzsPTveFWqC9ENyBDl/8EDXTlLuoit8mtILp/vfw8IKjzWxYYEUOdDKahIw8QiK3fOrkX1xDzDeSzGKfxkEhUN55zRbrQIDAQAB",
   "description": "Counts unique Instagram Reels watched for 2+ seconds per day and sends only the Reel ID to Tufan via local native messaging (no open ports, no cloud, no messages or passwords).",
   "permissions": ["nativeMessaging"],
   "host_permissions": ["*://*.instagram.com/*"],

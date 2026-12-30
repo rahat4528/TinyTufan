@@ -42,6 +42,15 @@ def _run() -> int:
         from tufan.features.reels_native_host import run_native_host
 
         return run_native_host()
+    if "--register-reels-host" in sys.argv[1:]:
+        from tufan.features.reels_native_host import register_default_chrome_native_host
+
+        ok, _path = register_default_chrome_native_host()
+        return 0 if ok else 1
+    if "--unregister-reels-host" in sys.argv[1:]:
+        from tufan.features.reels_native_host import unregister_chrome_native_host
+
+        return 0 if unregister_chrome_native_host() else 1
 
     from tufan.app.bootstrap import main
 

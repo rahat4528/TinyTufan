@@ -17,6 +17,12 @@ from tufan.app.hotkey import GlobalHotkeyManager
 from tufan.app.logging_setup import install_crash_hooks
 from tufan.app.single_instance import SingleInstanceGuard
 from tufan.app.updater import UpdateCheckError, UpdateInfo, check_for_update
+from tufan.features.assistant_commands import (
+    SAFE_APP_ALLOWLIST,
+    AssistantCommand,
+    build_safe_search_url,
+    reminder_due_iso,
+)
 from tufan.features.daily_summary import build_daily_summary, is_summary_due
 from tufan.features.deadlines import check_deadline_nudges
 from tufan.features.dnd import is_dnd_active
@@ -35,7 +41,7 @@ from tufan.features.startup_briefing import (
 )
 from tufan.features.study_mode import StudyModeController, WindowCandidate
 from tufan.games.logic import CatchMeGame, dodge_position
-from tufan.monitors.eye_tracker import IdleStareMonitor, WebcamEyeTracker
+from tufan.monitors.eye_tracker import IdleStareMonitor, WebcamEyeTracker, is_opencv_available
 from tufan.monitors.system import read_active_process_name, read_battery_status
 from tufan.monitors.window_tops import WindowWalker, list_visible_window_tops
 from tufan.pet.dialogue import (
@@ -136,6 +142,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     migrate_legacy_data()
     migrate_legacy_autostart()
+    if sys.platform == "win32" and __import__("os").environ.get("QT_QPA_PLATFORM") != "offscreen":
+        try:
+            from tufan.features.reels_native_host import register_default_chrome_native_host
+
+            register_default_chrome_native_host()
+        except Exception:
+            pass
     install_crash_hooks(
         on_error=lambda summary, path: notice_bridge.crash_notice.emit(summary, str(path))
     )
@@ -566,6 +579,10 @@ def main(argv: list[str] | None = None) -> int:
         eye_tracker.set_threshold(float(settings.eye_stare_seconds))
         idle_stare_monitor.set_threshold(float(settings.eye_stare_seconds))
         if settings.eye_tracking_enabled:
+            if not is_opencv_available():
+                eye_tracker.stop()
+                cam_indicator.hide()
+                return
             ok, msg = eye_tracker.start()
             if not ok and notify_on_fail:
                 QMessageBox.information(window, "Screen-Staring Monitor", msg)
@@ -675,6 +692,116 @@ def main(argv: list[str] | None = None) -> int:
             open_stats()
         elif action == "say_sorry":
             window.accept_apology()
+        elif action == "dnd_on":
+            set_dnd(True)
+        elif action == "dnd_off":
+            set_dnd(False)
+        elif action == "tell_time_date":
+            execute_local_command(AssistantCommand("tell_time_date"))
+        elif action == "read_tasks":
+            execute_local_command(AssistantCommand("read_tasks"))
+        elif action == "read_reels":
+            execute_local_command(AssistantCommand("read_reels"))
+
+    def execute_local_command(cmd: AssistantCommand) -> str:
+        """Execute a strictly allowlisted Cortana-style command with confirmation for destructive actions."""
+        import subprocess as _sp
+        from datetime import datetime as _dt
+
+        reply = ""
+        if cmd.kind == "tell_time_date":
+            now_dt = _dt.now()
+            reply = now_dt.strftime("It's %I:%M %p on %A, %B %d, %Y.")
+        elif cmd.kind == "read_tasks":
+            open_items = storage.list_todos(include_completed=False)
+            if not open_items:
+                reply = "You have no open tasks right now!"
+            else:
+                preview = ", ".join(t.text for t in open_items[:4])
+                reply = f"You have {len(open_items)} open task(s): {preview}"
+        elif cmd.kind == "read_reels":
+            total, pc, phone = storage.get_reels_breakdown()
+            conn = storage.is_reels_extension_connected()
+            pc_txt = str(pc) if (conn or pc > 0) else "not connected"
+            reply = f"Reels today: {total} total (PC: {pc_txt}, Phone: {phone})."
+        elif cmd.kind == "start_focus":
+            if scheduler.focus_phase is None:
+                toggle_focus()
+            reply = "Focus timer is running!"
+        elif cmd.kind == "stop_focus":
+            if scheduler.focus_phase is not None:
+                toggle_focus()
+            reply = "Focus timer stopped."
+        elif cmd.kind == "dnd_on":
+            set_dnd(True)
+            reply = "Do Not Disturb turned ON."
+        elif cmd.kind == "dnd_off":
+            set_dnd(False)
+            reply = "Do Not Disturb turned OFF."
+        elif cmd.kind == "set_timer":
+            due_iso = reminder_due_iso(cmd.seconds)
+            storage.add_reminder(f"Timer done ({cmd.arg})", due_iso)
+            reply = f"Timer set for {cmd.arg}."
+        elif cmd.kind == "set_reminder":
+            due_iso = reminder_due_iso(cmd.seconds)
+            storage.add_reminder(cmd.arg, due_iso)
+            reply = f"Reminder saved: '{cmd.arg}'."
+        elif cmd.kind == "search_web":
+            QDesktopServices.openUrl(QUrl(build_safe_search_url(cmd.arg)))
+            reply = f"Searching the web for '{cmd.arg}'."
+        elif cmd.kind == "open_app":
+            exe_tuple = SAFE_APP_ALLOWLIST.get(cmd.arg)
+            if exe_tuple:
+                target = exe_tuple[0]
+                if target.startswith("ms-settings:"):
+                    QDesktopServices.openUrl(QUrl(target))
+                else:
+                    try:
+                        _sp.Popen([target], shell=False)
+                    except OSError:
+                        reply = f"Could not open {cmd.arg} on this PC."
+                    else:
+                        reply = f"Opening {cmd.arg}."
+            else:
+                reply = "That app is not in the safe allowlist."
+        elif cmd.kind == "open_blocked":
+            allowed = ", ".join(sorted(SAFE_APP_ALLOWLIST))
+            reply = f"'{cmd.arg}' is not allowlisted. Allowed apps: {allowed}."
+        elif cmd.kind == "clear_done_todos":
+            ans = QMessageBox.question(
+                window,
+                "Confirm Clear Completed Tasks",
+                "Delete all completed tasks from your To-Do list?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if ans == QMessageBox.StandardButton.Yes:
+                for _t in storage.list_todos(include_completed=True):
+                    if _t.completed:
+                        storage.delete_todo(_t.id)
+                reply = "Completed tasks cleared."
+            else:
+                reply = "Cancelled — tasks kept."
+        elif cmd.kind == "quit_app":
+            ans = QMessageBox.question(
+                window,
+                "Confirm Quit Tufan",
+                "Close Tufan now?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if ans == QMessageBox.StandardButton.Yes:
+                QTimer.singleShot(50, quit_app)
+                reply = "Closing Tufan..."
+            else:
+                reply = "Cancelled — staying right here!"
+
+        if reply:
+            say(BilingualLine(reply, reply), duration_ms=6500, rooster_sound="cluck")
+            chat_dlg = open_dialogs.get("ai_chat")
+            if isinstance(chat_dlg, AiChatDialog) and chat_dlg.isVisible():
+                chat_dlg.append_assistant_reply(reply)
+        return reply
 
     def open_ai_chat() -> None:
         if study_ctrl.active:
@@ -705,6 +832,7 @@ def main(argv: list[str] | None = None) -> int:
             execute_ai_action(action)
 
         dlg.reply_received.connect(on_reply)
+        dlg.local_command_requested.connect(execute_local_command)
         open_dialogs["ai_chat"] = dlg
         bring_dialog_to_front(dlg)
 

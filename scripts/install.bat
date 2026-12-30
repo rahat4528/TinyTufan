@@ -66,6 +66,14 @@ if exist "%SOURCE_DIR%\rooster-sounds" (
         exit /b 1
     )
 )
+if exist "%SOURCE_DIR%\extensions\tufan_reels_chrome" (
+    robocopy "%SOURCE_DIR%\extensions\tufan_reels_chrome" "%INSTALL_DIR%\extensions\tufan_reels_chrome" /E /NFL /NDL /NJH /NJS /NC /NS /R:2 /W:1 >nul
+    if errorlevel 8 (
+        echo [Tufan] Failed to copy Reels Chrome extension into "%INSTALL_DIR%\extensions\tufan_reels_chrome".
+        if "%AUTO_YES%"=="0" pause
+        exit /b 1
+    )
+)
 
 :verify_exe
 if not exist "%INSTALL_DIR%\Tufan.exe" (
@@ -80,6 +88,9 @@ if exist "%SCRIPT_DIR%\uninstall.bat" (
         copy /y "%SCRIPT_DIR%\uninstall.bat" "%INSTALL_DIR%\uninstall.bat" >nul
     )
 )
+
+echo [Tufan] Registering Chrome Reels native messaging host...
+"%INSTALL_DIR%\Tufan.exe" --register-reels-host >nul 2>&1
 
 echo [Tufan] Creating Desktop and Start Menu shortcuts...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ws=New-Object -ComObject WScript.Shell; $target=Join-Path $env:LOCALAPPDATA 'Tufan\Tufan.exe'; $wd=Join-Path $env:LOCALAPPDATA 'Tufan'; $dDir=[Environment]::GetFolderPath('Desktop'); $mDir=Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'; foreach ($old in @((Join-Path $dDir 'TinyTufan.lnk'),(Join-Path $mDir 'TinyTufan.lnk'))) { if (Test-Path $old) { Remove-Item -Force $old } }; $desk=Join-Path $dDir 'Tufan.lnk'; $s1=$ws.CreateShortcut($desk); $s1.TargetPath=$target; $s1.WorkingDirectory=$wd; $s1.IconLocation=$target+',0'; $s1.Description='Tufan'; $s1.Save(); $menu=Join-Path $mDir 'Tufan.lnk'; $s2=$ws.CreateShortcut($menu); $s2.TargetPath=$target; $s2.WorkingDirectory=$wd; $s2.IconLocation=$target+',0'; $s2.Description='Tufan'; $s2.Save()"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
@@ -93,8 +94,8 @@ class ReelsDialog(QDialog):
         self._chart = _BarChartWidget([], self, dark_mode=dark_mode, unit="", min_max=10)
 
         hint_text = (
-            "PC Chrome counts unique Reels watched >= 2 s via native messaging (no open ports, no messages/passwords). "
-            "Phone Reels are added manually."
+            "PC Chrome: native messaging auto-registered (no ID paste, no open ports, no messages/passwords). "
+            "Load unpacked from the extension folder in chrome://extensions/. Phone Reels are added manually."
         )
         if hotkey_hint:
             hint_text += f"\nQuick +1 Phone shortcut: {hotkey_hint}"
@@ -141,7 +142,10 @@ class ReelsDialog(QDialog):
         self.refresh()
 
     def _open_extension_folder(self) -> None:
-        ext_dir = Path(__file__).resolve().parents[2] / "extensions" / "tufan_reels_chrome"
+        if getattr(sys, "frozen", False):
+            ext_dir = Path(sys.executable).resolve().parent / "extensions" / "tufan_reels_chrome"
+        else:
+            ext_dir = Path(__file__).resolve().parents[2] / "extensions" / "tufan_reels_chrome"
         if ext_dir.is_dir():
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(ext_dir)))
 

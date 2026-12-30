@@ -4,8 +4,7 @@ cd /d "%~dp0.."
 
 set "EXT_ID=%~1"
 if "%EXT_ID%"=="" (
-    echo Paste your 32-letter Chrome Extension ID from chrome://extensions/
-    set /p "EXT_ID=Extension ID: "
+    set "EXT_ID=cimjibkofboklfbjlbjmodnnjaemhcga"
 )
 
 set "EXE_PATH=%LOCALAPPDATA%\Tufan\Tufan.exe"

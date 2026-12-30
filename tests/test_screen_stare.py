@@ -42,6 +42,22 @@ def test_default_20min_20s_reset_and_idle_fallback() -> None:
     idle[0] = 25.0
     assert mon.poll()[0] is False
 
+    # Watching a full-screen video without touching mouse/keyboard MUST NOT reset timer
+    video_playing = [True]
+    now2 = [0.0]
+    mon_vid = IdleStareMonitor(
+        threshold_seconds=1200.0,
+        reset_grace_seconds=20.0,
+        idle_reader=lambda: 900.0,  # 15 min without mouse/keyboard input
+        video_playing_fn=lambda: video_playing[0],
+        clock=lambda: now2[0],
+    )
+    assert mon_vid.poll()[0] is False
+    now2[0] = 600.0
+    assert mon_vid.poll()[0] is False
+    now2[0] = 1201.0
+    assert mon_vid.poll()[0] is True
+
 
 def test_scheduler_notify_eye_break_sent_prevents_double_alerts() -> None:
     now = [0.0]
@@ -73,6 +89,13 @@ def test_camera_indicator_one_click_off_and_consent_prompt(qtbot, tmp_path) -> N
         dlg = SettingsWindow(store, AppSettings(eye_tracking_enabled=False))
         qtbot.addWidget(dlg)
         # Declining consent keeps eye_tracking_enabled OFF
+        with patch("tufan.ui.settings_window.is_opencv_available", return_value=False):
+            dlg_nocam = SettingsWindow(store, AppSettings(eye_tracking_enabled=False))
+            qtbot.addWidget(dlg_nocam)
+            assert dlg_nocam._camera_mode_status.isEnabled() is False
+            assert "Disabled" in dlg_nocam._camera_mode_status.text()
+            assert "mouse/keyboard" in dlg_nocam._eye_tracking_enabled.text().lower()
+
         with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
             dlg._eye_tracking_enabled.setChecked(True)
         assert dlg._eye_tracking_enabled.isChecked() is False
@@ -82,3 +105,18 @@ def test_camera_indicator_one_click_off_and_consent_prompt(qtbot, tmp_path) -> N
         assert dlg._eye_tracking_enabled.isChecked() is True
     finally:
         store.close()
+
+
+def test_pet_window_adaptive_idle_frame_interval(qtbot) -> None:
+    from tufan.pet.moods import Mood
+    from tufan.pet.states import PetState
+    from tufan.ui.pet_window import PetWindow
+
+    win = PetWindow()
+    qtbot.addWidget(win)
+    win._sync_frame_interval(PetState.PERCHED, Mood.CONTENT)
+    assert win._timer.interval() == win.IDLE_FRAME_INTERVAL_MS
+    win._sync_frame_interval(PetState.FALLING, Mood.CONTENT)
+    assert win._timer.interval() == win.FRAME_INTERVAL_MS
+    win._sync_frame_interval(PetState.PERCHED, Mood.SLEEPY)
+    assert win._timer.interval() == win.CALM_FRAME_INTERVAL_MS
