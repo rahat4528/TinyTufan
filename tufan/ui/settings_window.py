@@ -369,18 +369,19 @@ class SettingsWindow(QDialog):
         form.addRow(self._reels_hotkey_enabled, self._reels_hotkey_combo)
 
         self._eye_tracking_enabled = QCheckBox(
-            "Local webcam eye/stare alert (opt-in, off by default)", tab
+            "Screen-staring alert (opt-in, off by default; 20 s look-away resets)", tab
         )
+        self._eye_tracking_enabled.toggled.connect(self._on_eye_tracking_toggled)
         self._eye_stare_sec = QSpinBox(tab)
-        self._eye_stare_sec.setRange(15, 600)
+        self._eye_stare_sec.setRange(15, 10800)
         self._eye_stare_sec.setSuffix(" s")
         form.addRow(self._eye_tracking_enabled, self._eye_stare_sec)
 
         cv_ready = is_opencv_available()
         eye_status_text = (
-            "Webcam add-on: opencv-python detected. Processing stays 100% local (no images saved or uploaded)."
+            "Webcam add-on detected. Video stays 100% local (no images saved/uploaded). Note: glasses or dim lighting can reduce accuracy; falls back to Windows idle timer if camera unavailable."
             if cv_ready
-            else "Optional add-on not installed — run: pip install opencv-python (keeps portable ZIP small). No images are ever saved or uploaded."
+            else "No webcam add-on installed — uses no-camera Windows idle timer (GetLastInputInfo, never logs keys). Optional webcam support: pip install opencv-python."
         )
         self._eye_tracking_note = QLabel(eye_status_text, tab)
         self._eye_tracking_note.setWordWrap(True)
@@ -550,8 +551,10 @@ class SettingsWindow(QDialog):
         self._reels_limit.setValue(max(0, min(500, s.reels_daily_limit)))
         self._reels_hotkey_enabled.setChecked(s.reels_hotkey_enabled)
         self._reels_hotkey_combo.setText(s.reels_hotkey_combo)
+        self._eye_tracking_enabled.blockSignals(True)
         self._eye_tracking_enabled.setChecked(s.eye_tracking_enabled)
-        self._eye_stare_sec.setValue(max(15, min(600, s.eye_stare_seconds)))
+        self._eye_tracking_enabled.blockSignals(False)
+        self._eye_stare_sec.setValue(max(15, min(10800, s.eye_stare_seconds)))
 
         self._click_through.setChecked(s.click_through)
         self._window_walking.setChecked(s.window_walking_enabled)
@@ -629,6 +632,29 @@ class SettingsWindow(QDialog):
             gemini_api_key=self._gemini_key.text().strip(),
             gemini_model=str(self._gemini_model.currentData()),
         )
+
+    def _on_eye_tracking_toggled(self, checked: bool) -> None:
+        if not checked:
+            return
+        msg = (
+            "Screen-staring detection is 100% local.\n\n"
+            "• If opencv-python and a webcam are available, frames are checked in memory only — "
+            "no images or video are ever saved or sent online. A red CAM ON indicator lets you turn it off in one click.\n"
+            "• Glasses or low light may reduce camera accuracy.\n"
+            "• Without a camera, Tufan uses Windows idle time (GetLastInputInfo) and never logs keys.\n\n"
+            "Enable screen-staring detection?"
+        )
+        ans = QMessageBox.question(
+            self,
+            "Enable Screen-Staring Detection?",
+            msg,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if ans != QMessageBox.StandardButton.Yes:
+            self._eye_tracking_enabled.blockSignals(True)
+            self._eye_tracking_enabled.setChecked(False)
+            self._eye_tracking_enabled.blockSignals(False)
 
     def _on_test_sound(self) -> None:
         from tufan.features.dnd import is_dnd_active

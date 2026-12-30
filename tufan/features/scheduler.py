@@ -57,6 +57,12 @@ class FeatureScheduler:
     def update_settings(self, settings: AppSettings) -> None:
         self._settings = settings
 
+    def notify_eye_break_sent(self) -> None:
+        """Reset eye-break & health-alert gap so stare alerts never double with timed eye breaks."""
+        now = self._clock()
+        self._last_eye = now
+        self._last_health_alert = now
+
     @property
     def is_quiet(self) -> bool:
         """True when focus quiet mode should suppress non-essential chatter."""

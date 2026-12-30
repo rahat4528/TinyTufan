@@ -35,7 +35,7 @@ from tufan.features.startup_briefing import (
 )
 from tufan.features.study_mode import StudyModeController, WindowCandidate
 from tufan.games.logic import CatchMeGame, dodge_position
-from tufan.monitors.eye_tracker import WebcamEyeTracker
+from tufan.monitors.eye_tracker import IdleStareMonitor, WebcamEyeTracker
 from tufan.monitors.system import read_active_process_name, read_battery_status
 from tufan.monitors.window_tops import WindowWalker, list_visible_window_tops
 from tufan.pet.dialogue import (
@@ -67,6 +67,7 @@ from tufan.storage.database import AppSettings, Reminder, Storage
 from tufan.storage.migration import migrate_legacy_data
 from tufan.ui.ai_chat_dialog import AiChatDialog
 from tufan.ui.apology_dialog import ApologyDialog
+from tufan.ui.camera_indicator import CameraIndicatorBar
 from tufan.ui.deadlines_dialog import DeadlinesDialog
 from tufan.ui.first_run_dialog import FirstRunDialog
 from tufan.ui.friend_pet import FriendPetWindow
@@ -113,6 +114,7 @@ class _NoticeBridge(QObject):
     crash_notice = Signal(str, str)
     update_result = Signal(object, str, bool)  # (UpdateInfo | None, error_msg, manual)
     stare_alert = Signal(float)
+    camera_status = Signal(str, bool)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -190,9 +192,12 @@ def main(argv: list[str] | None = None) -> int:
     app.installNativeEventFilter(hotkey_mgr)
     if settings.hotkey_enabled and settings.hotkey_combo.strip():
         hotkey_mgr.register(settings.hotkey_combo)
+    cam_indicator = CameraIndicatorBar(dark_mode=settings.dark_mode)
+    idle_stare_monitor = IdleStareMonitor(threshold_seconds=float(settings.eye_stare_seconds))
     eye_tracker = WebcamEyeTracker(
         threshold_seconds=float(settings.eye_stare_seconds),
         on_stare_alert=lambda secs: notice_bridge.stare_alert.emit(secs),
+        on_status_changed=lambda status, active: notice_bridge.camera_status.emit(status, active),
     )
     if scheduler.restore_focus_state(settings.focus_phase_saved, settings.focus_end_iso):
         window.set_focus_active(scheduler.focus_phase == "focus")
@@ -559,24 +564,44 @@ def main(argv: list[str] | None = None) -> int:
 
     def sync_eye_tracker(notify_on_fail: bool = False) -> None:
         eye_tracker.set_threshold(float(settings.eye_stare_seconds))
+        idle_stare_monitor.set_threshold(float(settings.eye_stare_seconds))
         if settings.eye_tracking_enabled:
             ok, msg = eye_tracker.start()
             if not ok and notify_on_fail:
-                QMessageBox.information(window, "Eye-Tracking Notice", msg)
+                QMessageBox.information(window, "Screen-Staring Monitor", msg)
         else:
             eye_tracker.stop()
+            idle_stare_monitor.reset()
+            cam_indicator.hide()
+
+    def on_camera_status(_status: str, active: bool) -> None:
+        if active and settings.eye_tracking_enabled:
+            cam_indicator.place_top_right()
+            cam_indicator.show()
+        else:
+            cam_indicator.hide()
+
+    def turn_off_eye_tracking_one_click() -> None:
+        settings.eye_tracking_enabled = False
+        storage.save_settings(settings)
+        sync_eye_tracker(notify_on_fail=False)
+
+    cam_indicator.turn_off_requested.connect(turn_off_eye_tracking_one_click)
+    notice_bridge.camera_status.connect(on_camera_status)
 
     def on_stare_alert(secs: float) -> None:
         if not settings.eye_tracking_enabled or dnd_now():
             return
         if study_ctrl.active and settings.study_silence_health_breaks:
             return
+        # Merge with scheduled eye breaks so reminders never double up.
+        scheduler.notify_eye_break_sent()
         mins = max(1, int(round(secs / 60.0))) if secs >= 90 else 0
         span_en = f"{mins} min" if mins else f"{int(round(secs))}s"
         span_bn = f"{mins} মিনিট" if mins else f"{int(round(secs))} সেকেন্ড"
         say(
             BilingualLine(
-                f"You've been staring at the screen for {span_en}. Look 20 ft away for 20 seconds!",
+                f"You've been facing the screen for {span_en}. Look 20 ft away for 20 seconds!",
                 f"তুমি টানা {span_bn} স্ক্রিনের দিকে তাকিয়ে আছো। ২০ সেকেন্ড দূরে তাকাও!",
             ),
             duration_ms=7000,
@@ -1198,6 +1223,10 @@ def main(argv: list[str] | None = None) -> int:
             reminders=reminders,
             open_todo_count=open_todos,
         )
+        if settings.eye_tracking_enabled and not eye_tracker.camera_active:
+            idle_hit, idle_secs = idle_stare_monitor.poll()
+            if idle_hit:
+                on_stare_alert(idle_secs)
         if not cur_dnd and not study_ctrl.active:
             rc_total, rc_hit = check_existing_reels_limit(storage, settings)
             if rc_hit:
@@ -1385,6 +1414,7 @@ def main(argv: list[str] | None = None) -> int:
         catch_timer.stop()
         walk_timer.stop()
         eye_tracker.stop()
+        cam_indicator.close()
         hotkey_mgr.unregister()
         app.removeNativeEventFilter(hotkey_mgr)
         settings.last_x = int(round(window.physics.x))
